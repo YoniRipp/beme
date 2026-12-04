@@ -22,52 +22,117 @@ export interface StarterTemplate {
 
 const ex = (name: string, sets: number, reps: number): Exercise => ({ name, sets, reps });
 
-export const STARTER_TEMPLATES: StarterTemplate[] = [
+/**
+ * The default split: Push/Pull/Legs in two variants, modelled on Jeff Nippard's Ultimate
+ * Push Pull Legs System.
+ *
+ *   Push A → Pull A → Legs A → rest → Push B → Pull B → Legs B → rest → rest
+ *
+ * A nine-day cycle, so it does not line up with the calendar week. The rest days are carried
+ * on the Legs cards' descriptions because the app has no schedule to put them in.
+ *
+ * The A days follow the first-week Push #1 / Pull #1 / Legs #1 exercise order, mapped onto
+ * the nearest catalog name where the program's exact variation is not in the catalog
+ * (press-around → Cable Crossover, bottom-half lat pullover → Dumbbell Pullover, leg-press
+ * toe press → Calf Press On The Leg Press Machine). The B days are built in the same style
+ * around the program's second-half anchors (overhead press, pull-up, sumo deadlift). Sets
+ * and reps are midpoints of the program's ranges; templates carry no weights.
+ */
+const PPL_TEMPLATES: StarterTemplate[] = [
   {
-    id: 'push-day',
-    title: 'Push Day',
-    description: 'Chest, shoulders and triceps',
+    id: 'ppl-push-a',
+    title: 'Push A',
+    description: 'Bench-led chest, shoulders and triceps',
     type: 'strength',
     durationMinutes: 60,
     exercises: [
-      ex('Bench Press', 4, 8),
-      ex('Incline Dumbbell Press', 3, 10),
-      ex('Overhead Press', 3, 8),
-      ex('Cable Fly', 3, 12),
+      ex('Bench Press', 3, 5),
+      ex('Arnold Press', 3, 10),
+      ex('Push-up', 2, 12),
+      ex('Cable Crossover', 3, 12),
       ex('Lateral Raise', 3, 15),
-      ex('Rope Pushdown', 3, 12),
+      ex('Cable Overhead Tricep Extension', 3, 12),
     ],
   },
   {
-    id: 'pull-day',
-    title: 'Pull Day',
-    description: 'Back and biceps',
+    id: 'ppl-pull-a',
+    title: 'Pull A',
+    description: 'Lats, mid-back, rear delts and biceps',
     type: 'strength',
     durationMinutes: 60,
     exercises: [
-      ex('Deadlift', 4, 6),
-      ex('Pull-up', 3, 8),
-      ex('Barbell Row', 3, 10),
-      ex('Seated Cable Row', 3, 12),
+      ex('Lat Pulldown', 3, 10),
+      ex('Machine Row', 3, 10),
+      ex('Dumbbell Pullover', 3, 12),
       ex('Face Pull', 3, 15),
-      ex('Barbell Curl', 3, 12),
+      ex('EZ-Bar Curl', 3, 10),
+      ex('Preacher Curl', 2, 12),
     ],
   },
   {
-    id: 'leg-day',
-    title: 'Leg Day',
-    description: 'Quads, hamstrings, glutes and calves',
+    id: 'ppl-legs-a',
+    title: 'Legs A',
+    description: 'Squat-led legs · then 1 rest day',
     type: 'strength',
-    durationMinutes: 65,
+    durationMinutes: 70,
     exercises: [
-      ex('Squat', 4, 8),
-      ex('Romanian Deadlift', 3, 10),
-      ex('Leg Press', 3, 12),
-      ex('Leg Curl', 3, 12),
-      ex('Bulgarian Split Squat', 3, 10),
-      ex('Standing Calf Raise', 4, 15),
+      ex('Squat', 3, 5),
+      ex('Romanian Deadlift', 3, 8),
+      ex('Walking Lunge', 3, 10),
+      ex('Seated Leg Curl', 3, 12),
+      ex('Calf Press On The Leg Press Machine', 3, 12),
+      ex('Decline Crunch', 3, 12),
     ],
   },
+  {
+    id: 'ppl-push-b',
+    title: 'Push B',
+    description: 'Overhead-press-led shoulders, chest and triceps',
+    type: 'strength',
+    durationMinutes: 60,
+    exercises: [
+      ex('Overhead Press', 3, 6),
+      ex('Incline Dumbbell Press', 3, 10),
+      ex('Pec Deck', 3, 12),
+      ex('Cable Lateral Raise', 3, 15),
+      ex('EZ-Bar Skullcrusher', 3, 10),
+      ex('Rope Pushdown', 2, 12),
+    ],
+  },
+  {
+    id: 'ppl-pull-b',
+    title: 'Pull B',
+    description: 'Pull-up and row-led back and biceps',
+    type: 'strength',
+    durationMinutes: 60,
+    exercises: [
+      ex('Pull-up', 3, 8),
+      ex('Pendlay Row', 3, 8),
+      ex('Seated Cable Row', 3, 12),
+      ex('Reverse Pec Deck', 3, 15),
+      ex('Hammer Curl', 3, 12),
+      ex('Incline Dumbbell Curl', 2, 12),
+    ],
+  },
+  {
+    id: 'ppl-legs-b',
+    title: 'Legs B',
+    description: 'Deadlift-led legs · then 2 rest days',
+    type: 'strength',
+    durationMinutes: 70,
+    exercises: [
+      ex('Sumo Deadlift', 3, 5),
+      ex('Hack Squat', 3, 10),
+      ex('Lying Leg Curls', 3, 12),
+      ex('Leg Extension', 3, 15),
+      ex('Standing Calf Raise', 3, 12),
+      ex('Hanging Leg Raise', 3, 12),
+    ],
+  },
+];
+
+export const STARTER_TEMPLATES: StarterTemplate[] = [
+  ...PPL_TEMPLATES,
   {
     id: 'upper-body',
     title: 'Upper Body',
