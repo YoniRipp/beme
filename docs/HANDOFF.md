@@ -1302,3 +1302,57 @@ Whether that is spoofable in production depends on Railway's edge:
 This cannot be settled from an agent session — it needs a check against the live
 deployment. Until it is settled, treat the IP-keyed rate limit as unproven rather than
 as broken.
+
+---
+
+## 2026-12-04 — cross-spawn, two Windows-only advisories
+
+### The bump
+
+`cross-spawn` 7.0.6 → **7.1.2**, for
+[GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) (*critical*,
+command injection when spawning batch files) and
+[GHSA-m6qr-m48x-3xhh](https://github.com/advisories/GHSA-m6qr-m48x-3xhh) (*high*, argument
+injection via backslashes before a double quote). Both are patched from 7.1.0. They were
+published between `c7ff1cc` and `2f84289`, which is why `security-audit (backend)` and
+`(frontend)` went red on a content-only commit.
+
+**Lockfile-only.** There is one hoisted copy, and all five dependents (`foreground-child`,
+`execa`, `@ionic/utils-subprocess`, `@expo/spawn-async`, `@react-native/debugger-shell`)
+declare `^7.0.x`, so no `overrides` entry and no parent bump. 7.1.2 has the same
+`dependencies` and `engines` as 7.0.6, and the same publisher.
+
+Hand-edited, as with `proxy-addr`: `npm update cross-spawn` (npm 10.9.9) still strips the
+`libc` markers from six optional platform packages, and it also rewrote mobile's
+`react-native-svg` spec. Validated by deleting every `node_modules` and running `npm ci`
+against an empty cache: exit 0.
+
+### Reachability: none in production, for two independent reasons
+
+1. **The vulnerable code does not run on Linux.** Both fixes are in `lib/util/escape.js`
+   (cmd.exe escaping). Its only caller is `parseNonShell()` in `lib/parse.js`, whose first
+   statement is `if (!isWin) return parsed;`. On Linux, cross-spawn is a pass-through to
+   `child_process.spawn`. Both Railway services run `node:22-alpine`.
+2. **Nothing in production loads it anyway.**
+   - **frontend:** the runtime image is `npm install express` + `dist/` + `server.cjs`. No
+     workspace `node_modules` ship. cross-spawn is reached only by build and dev tooling:
+     `vite-plugin-pwa` → `workbox-build` → `glob@11` (the build stage, on Linux),
+     `@capacitor/cli` (the retired shell) and `serve` (a devDependency).
+   - **backend:** the image *does* contain it, via `node-pg-migrate` (a prod dependency) →
+     nested `glob@11.1.0` → `foreground-child`. But glob 11 imports `foreground-child` only
+     from `dist/esm/bin.mjs`, glob's own CLI, and node-pg-migrate imports the library.
+     Traced with a module-resolution hook: `scripts/migrate-up.cjs` → `node-pg-migrate up`
+     (137 modules) and the library plus a real `glob()` over `migrations/` (115 modules)
+     load nothing from `cross-spawn`, `foreground-child` or `execa`. As a control, glob's CLI
+     does load them, so the hook would have caught it. `migrate-up.cjs` itself uses Node's
+     `child_process.spawnSync`.
+
+The Windows path *does* run on Windows developer machines: Expo CLI, the React Native
+debugger shell, jest's `execa` and `npx cap`. Those spawn with arguments the developer
+controls, and this bump covers them too, since there is only one copy.
+
+### CI
+
+`security-audit (backend)` and `(frontend)` go green at `--audit-level=critical`.
+**`(mobile)` stays red**: cross-spawn is gone from it too, but the `shell-quote` critical
+described under the `proxy-addr` section is untouched. That is out of scope here.
