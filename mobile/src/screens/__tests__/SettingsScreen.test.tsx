@@ -59,7 +59,7 @@ describe('SettingsScreen sections', () => {
   });
 
   // App Store Guideline 5.1.1(v): an app that supports account creation must offer account
-  // deletion within the app. SignupScreen creates accounts, so the trigger is met, and the
+  // deletion within the app. Google sign-in creates accounts, so the trigger is met, and the
   // only delete route before this landed was admin-only.
   it('offers account deletion, which Guideline 5.1.1(v) requires of an app that creates accounts', () => {
     expect(SETTINGS_SECTION_TITLES).toContain('Delete account');

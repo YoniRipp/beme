@@ -1,6 +1,5 @@
 export type RootStackParamList = {
   Login: undefined;
-  Signup: undefined;
   Main: undefined;
   WorkoutForm: { workoutId?: string } | undefined;
   FoodEntryForm: { entryId?: string } | undefined;

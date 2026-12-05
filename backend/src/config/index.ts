@@ -95,6 +95,7 @@ const configSchema = z.object({
   twitterRedirectUri: z.string().optional(),
   mcpSecret: z.string().optional(),
   mcpUserId: z.string().optional(),
+  ownerEmail: z.string().email('OWNER_EMAIL must be an email address').optional(),
   appBaseUrl: z.string().optional(),
   resendApiKey: z.string().optional(),
   resendFrom: z.string().optional(),
@@ -203,6 +204,8 @@ const rawConfig = {
   twitterRedirectUri: process.env.TWITTER_REDIRECT_URI,
   mcpSecret: process.env.TRACKVIBE_MCP_SECRET,
   mcpUserId: process.env.TRACKVIBE_MCP_USER_ID,
+  // Set => the app is private to this one account: no sign-ups, and no one else can sign in.
+  ownerEmail: process.env.OWNER_EMAIL?.trim().toLowerCase() || undefined,
   appBaseUrl: process.env.APP_BASE_URL || process.env.FRONTEND_URL,
   resendApiKey: process.env.RESEND_API_KEY,
   resendFrom: process.env.RESEND_FROM,

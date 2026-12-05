@@ -34,8 +34,8 @@ export const radius = radii;
  */
 /**
  * Exported because Paper's typescale only reaches Paper's own `<Text>`. The three
- * pre-auth surfaces — `LoginScreen`, `SignupScreen` and `RootNavigator`'s loading
- * screen — are built from raw react-native primitives, so they have to name the font
+ * pre-auth surfaces — `LoginScreen`, `ForgotPasswordScreen` and `RootNavigator`'s
+ * loading screen — are built from raw react-native primitives, so they have to name the font
  * themselves or they silently render in the system face. Those are the first screens a
  * new user ever sees, so "silently" would have meant "always", for them.
  */

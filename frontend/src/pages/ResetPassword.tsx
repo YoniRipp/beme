@@ -26,8 +26,8 @@ const TOKEN_PATTERN = /^[a-f0-9]{32,}$/i;
 
 /**
  * The same rule `authService.resetPassword` enforces (min 8, one upper, one lower, one
- * digit), phrased the way `Signup.tsx` already phrases it client-side. Checking here saves a
- * round-trip; the server re-checks because it must never trust a client.
+ * digit). Checking here saves a round-trip; the server re-checks because it must never
+ * trust a client.
  */
 function validateNewPassword(password: string): string | null {
   if (password.length < 8) {

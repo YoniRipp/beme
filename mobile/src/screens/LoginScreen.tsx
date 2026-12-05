@@ -139,11 +139,9 @@ export function LoginScreen() {
           {loading ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={styles.buttonText}>Sign in</Text>}
         </Pressable>
         <GoogleSignInButton disabled={loading} />
-        <Pressable onPress={() => navigation.navigate('Signup' as never)} disabled={loading}>
-          <Text style={styles.link}>Create an account</Text>
-        </Pressable>
-        {/* Below "Create an account", where the web puts it (`Login.tsx`). Until now this
-            client had no route out of a forgotten password at all. */}
+        {/* Sign-up is closed: the app is private to its owner, so there is no "Create an
+            account" here. Until the forgot-password link landed this client had no route
+            out of a forgotten password at all. */}
         <Pressable
           onPress={() => navigation.navigate('ForgotPassword' as never)}
           disabled={loading}

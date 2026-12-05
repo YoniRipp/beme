@@ -12,6 +12,7 @@ import { IncomingMessage } from 'http';
 import jwt from 'jsonwebtoken';
 import { config } from '../config/index.js';
 import { isRevoked } from '../lib/tokenBlocklist.js';
+import { isAllowedAccount } from '../lib/ownerAccess.js';
 import { VOICE_PROMPT } from '../services/voice.js';
 import { buildActionsFromFunctionCalls, filterHallucinatedActions } from '../services/voice/geminiClient.js';
 import { VOICE_TOOLS } from '../../voice/tools.js';
@@ -50,6 +51,8 @@ async function authenticateWs(req: IncomingMessage): Promise<{ id: string; email
     // neither must a token belonging to a deleted account, whose every device is revoked
     // at once by user id rather than one token at a time.
     if (await isRevoked(token, payload.sub)) return null;
+    // Private mode (OWNER_EMAIL): only the owner's sessions open a stream, as on HTTP.
+    if (!isAllowedAccount(payload.email)) return null;
     return { id: payload.sub, email: payload.email ?? '', role: payload.role ?? 'user' };
   } catch {
     return null;

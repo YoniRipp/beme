@@ -23,8 +23,15 @@ import {
   UnauthorizedError,
   NotFoundError,
   ServiceUnavailableError,
+  ForbiddenError,
 } from '../errors.js';
 import type { User } from '../models/user.js';
+import {
+  isAllowedAccount,
+  isPrivateMode,
+  PRIVATE_MODE_MESSAGE,
+  SIGNUPS_CLOSED_MESSAGE,
+} from '../lib/ownerAccess.js';
 
 const SALT_ROUNDS = 10;
 // Seconds, because jsonwebtoken reads a bare number as seconds. Sourced from config so the
@@ -71,6 +78,10 @@ export async function register(data: {
   name: string;
 }): Promise<{ user: User; token: string }> {
   const { email, password, name } = data;
+
+  if (isPrivateMode()) {
+    throw new ForbiddenError(SIGNUPS_CLOSED_MESSAGE);
+  }
 
   if (!email || typeof email !== 'string' || !email.trim()) {
     throw new ValidationError('email is required');
@@ -125,6 +136,11 @@ export async function login(
 ): Promise<{ user: User; token: string }> {
   if (!email || typeof email !== 'string' || !password) {
     throw new ValidationError('email and password are required');
+  }
+
+  // Before the lookup, so another account's lockout counter is never touched.
+  if (!isAllowedAccount(email)) {
+    throw new ForbiddenError(PRIVATE_MODE_MESSAGE);
   }
 
   const row = await userModel.findByEmail(email);
@@ -291,6 +307,11 @@ export async function loginWithGoogle(
     );
   }
 
+  // Before findOrCreateProviderUser, which would otherwise create the account.
+  if (!isAllowedAccount(email)) {
+    throw new ForbiddenError(PRIVATE_MODE_MESSAGE);
+  }
+
   const row = await userModel.findOrCreateProviderUser({
     authProvider: 'google',
     providerId: sub,
@@ -382,6 +403,11 @@ export async function loginWithFacebook(
     throw new UnauthorizedError(
       'Facebook sign-in failed: no user ID returned. Please try again.'
     );
+  }
+
+  // Before findOrCreateProviderUser, which would otherwise create the account.
+  if (!isAllowedAccount(email)) {
+    throw new ForbiddenError(PRIVATE_MODE_MESSAGE);
   }
 
   const row = await userModel.findOrCreateProviderUser({
@@ -529,6 +555,11 @@ export async function handleTwitterCallback(
     throw new UnauthorizedError('twitter_user_failed');
   }
 
+  // Before findOrCreateProviderUser, which would otherwise create the account.
+  if (!isAllowedAccount(email)) {
+    throw new ForbiddenError(PRIVATE_MODE_MESSAGE);
+  }
+
   const row = await userModel.findOrCreateProviderUser({
     authProvider: 'twitter',
     providerId,
@@ -553,6 +584,11 @@ export async function forgotPassword(
 ): Promise<{ resetLink?: string }> {
   if (!email || typeof email !== 'string' || !email.trim()) {
     throw new ValidationError('email is required');
+  }
+
+  // Same empty answer as an unknown email: no reset mail goes to an account that cannot sign in.
+  if (!isAllowedAccount(email)) {
+    return {};
   }
 
   const row = await userModel.findByEmail(email);

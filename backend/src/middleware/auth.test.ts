@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { requireAuth, requireAdmin, resolveEffectiveUserId } from './auth.js';
 
 vi.mock('jsonwebtoken', () => ({
@@ -219,6 +219,49 @@ describe('requireAuth', () => {
     expect(keys.some((k: string) => k.startsWith('blocked:'))).toBe(true);
     expect(keys).toContain('blockedUser:user-123');
     expect(next).toHaveBeenCalled();
+  });
+
+  describe('private mode (OWNER_EMAIL)', () => {
+    beforeEach(() => {
+      (config as any).ownerEmail = 'owner@example.com';
+      (kvGet as any).mockImplementation(async () => null);
+    });
+
+    afterEach(() => {
+      (config as any).ownerEmail = undefined;
+    });
+
+    it("lets the owner's session through, whatever the email's case", async () => {
+      req.headers.authorization = 'Bearer owner-token';
+      (jwt.verify as any).mockReturnValue({ sub: 'owner-1', email: 'Owner@Example.com', role: 'admin' });
+
+      await requireAuth(req, res, next);
+
+      expect(next).toHaveBeenCalled();
+      expect(res.status).not.toHaveBeenCalled();
+    });
+
+    it("refuses another account's still-valid session with a 401, so the client signs out", async () => {
+      req.headers.authorization = 'Bearer other-token';
+      (jwt.verify as any).mockReturnValue({ sub: 'user-2', email: 'someone@example.com', role: 'user' });
+
+      await requireAuth(req, res, next);
+
+      expect(res.status).toHaveBeenCalledWith(401);
+      expect(res.json).toHaveBeenCalledWith({ error: { code: 'UNAUTHORIZED', message: 'This app is private.' } });
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('leaves the MCP shared secret alone: it is not a user sign-in', async () => {
+      (config as any).mcpSecret = 'abcdefghijklmnop';
+      (config as any).mcpUserId = 'mcp-user';
+      req.headers.authorization = 'Bearer abcdefghijklmnop';
+
+      await requireAuth(req, res, next);
+
+      expect(req.mcpAuth).toBe(true);
+      expect(next).toHaveBeenCalled();
+    });
   });
 });
 

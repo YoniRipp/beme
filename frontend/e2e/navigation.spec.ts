@@ -12,7 +12,6 @@ import { test, expect } from '@playwright/test';
 
 const PUBLIC_ROUTES = [
   { path: '/login', name: 'TrackVibe' },
-  { path: '/signup', name: 'Create account' },
   { path: '/pricing', name: 'Simple pricing' },
   { path: '/about', name: /about trackvibe/i },
   { path: '/privacy', name: /privacy policy/i },
@@ -58,19 +57,8 @@ test.describe('Navigation - protected routes redirect when signed out', () => {
 });
 
 test.describe('Navigation - links between public pages', () => {
-  test('reaches signup from login', async ({ page }) => {
-    await page.goto('/login');
-
-    await page.getByRole('link', { name: /sign up/i }).click();
-
-    await expect(page).toHaveURL(/\/signup/);
-    await expect(page.getByRole('heading', { name: /create account/i })).toBeVisible();
-  });
-
-  test('reaches login from signup', async ({ page }) => {
+  test('sends the old /signup link to login', async ({ page }) => {
     await page.goto('/signup');
-
-    await page.getByRole('link', { name: /sign in/i }).click();
 
     await expect(page).toHaveURL(/\/login/);
   });

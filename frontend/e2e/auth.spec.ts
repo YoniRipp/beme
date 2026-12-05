@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 /**
- * The signed-out surface: what the login and signup forms render, and what they refuse.
+ * The signed-out surface: what the login form renders and refuses, and that sign-up is closed.
  *
  * These run without a backend — nothing here submits successfully. Validation is asserted
  * through the browser's own constraint API rather than by watching for an error toast,
@@ -45,21 +45,18 @@ test.describe('Login page', () => {
   });
 });
 
-test.describe('Signup page', () => {
-  test.beforeEach(async ({ page }) => {
+test.describe('Sign-up is closed', () => {
+  test('/signup lands on the login page', async ({ page }) => {
     await page.goto('/signup');
+
+    await expect(page).toHaveURL(/\/login/);
+    await expect(page.getByRole('button', { name: /^sign in$/i })).toBeVisible();
   });
 
-  test('renders the form', async ({ page }) => {
-    await expect(page.getByRole('heading', { name: /create account/i })).toBeVisible();
-    await expect(page.getByLabel('Email')).toBeVisible();
-    await expect(page.getByRole('button', { name: /create account|sign up/i })).toBeVisible();
-  });
+  test('the login page offers no way to sign up', async ({ page }) => {
+    await page.goto('/login');
 
-  test('will not submit an empty form', async ({ page }) => {
-    await page.getByRole('button', { name: /create account|sign up/i }).click();
-
-    await expect(page).toHaveURL(/\/signup/);
+    await expect(page.getByRole('link', { name: /sign up/i })).toHaveCount(0);
   });
 });
 

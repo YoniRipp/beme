@@ -25,7 +25,6 @@ const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m
 const Insights = lazy(() => import('./pages/Insights').then((m) => ({ default: m.Insights })));
 const Goals = lazy(() => import('./pages/Goals').then((m) => ({ default: m.Goals })));
 const Login = lazy(() => import('./pages/Login').then((m) => ({ default: m.Login })));
-const Signup = lazy(() => import('./pages/Signup').then((m) => ({ default: m.Signup })));
 const AuthCallback = lazy(() =>
   import('./pages/AuthCallback').then((m) => ({ default: m.AuthCallback }))
 );
@@ -245,14 +244,8 @@ export function AppRoutes() {
             </Suspense>
           }
         />
-        <Route
-          path="/signup"
-          element={
-            <Suspense fallback={<LoadingSpinner text="Loading..." />}>
-              <Signup />
-            </Suspense>
-          }
-        />
+        {/* Sign-up is closed: the app is private to its owner. Old links land on login. */}
+        <Route path="/signup" element={<Navigate to="/login" replace />} />
         <Route
           path="/auth/callback"
           element={

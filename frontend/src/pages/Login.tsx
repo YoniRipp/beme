@@ -106,12 +106,6 @@ export function Login() {
               </div>
             </div>
             <SocialLoginButtons />
-            <p className="text-sm text-muted-foreground">
-              Don&apos;t have an account?{' '}
-              <Link to="/signup" className="text-primary underline-offset-4 hover:underline">
-                Sign up
-              </Link>
-            </p>
           </CardFooter>
         </form>
       </Card>

@@ -77,7 +77,7 @@ export function Pricing() {
             </ul>
             {!isLoggedIn ? (
               <Button asChild className="w-full">
-                <Link to="/signup">Start Free Trial</Link>
+                <Link to="/login">Log in</Link>
               </Button>
             ) : isPro ? (
               <Button className="w-full" disabled>Current Plan</Button>
@@ -118,7 +118,7 @@ export function Pricing() {
             </ul>
             {!isLoggedIn ? (
               <Button asChild className="w-full">
-                <Link to="/signup?plan=yearly">Start Free Trial</Link>
+                <Link to="/login">Log in</Link>
               </Button>
             ) : isPro ? (
               <Button className="w-full" disabled>Current Plan</Button>

@@ -69,12 +69,6 @@ export function Navbar() {
             >
               Log in
             </Link>
-            <Link
-              to="/signup"
-              className="rounded-lg bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground transition-all hover:bg-primary/90"
-            >
-              Get started free
-            </Link>
           </div>
 
           <button
@@ -107,12 +101,6 @@ export function Navbar() {
               className="block w-full py-2 text-center text-sm font-medium text-muted-foreground"
             >
               Log in
-            </Link>
-            <Link
-              to="/signup"
-              className="block w-full rounded-lg bg-primary py-2 text-center text-sm font-semibold text-primary-foreground"
-            >
-              Get started free
             </Link>
           </div>
         </div>

@@ -141,7 +141,7 @@ export function About() {
         </p>
         <div className="mt-8">
           <Button asChild size="lg" className="gap-2">
-            <Link to="/signup">Get Started Free <ArrowRight className="h-4 w-4" /></Link>
+            <Link to="/login">Log in <ArrowRight className="h-4 w-4" /></Link>
           </Button>
         </div>
       </section>

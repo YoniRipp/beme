@@ -63,6 +63,7 @@ that, so the backend still ignores frontend-only commits and vice versa.
 | `REDIS_URL` | Add Redis service → `${{Redis.REDIS_URL}}` |
 | `GEMINI_API_KEY` | From [Google AI Studio](https://aistudio.google.com/) |
 | `GOOGLE_CLIENT_ID`, `FACEBOOK_APP_ID`, etc. | For social login |
+| `OWNER_EMAIL` | Optional. Makes the deployment private to that one account: sign-up is refused, password and social sign-in refuse any other email (social sign-in before it can create an account), and existing sessions of other accounts stop authenticating. Other accounts are kept, not deleted — unset it to open the app again. Unset = open, as before |
 | `FRONTEND_ORIGIN` | Defaults to `CORS_ORIGIN`, or to its **first** entry when that is a list. Set it explicitly whenever `CORS_ORIGIN` lists several origins — it is the one the app builds OAuth callbacks, password-reset links and checkout redirects from |
 
 ---

@@ -7,6 +7,7 @@ import { Request, Response, NextFunction } from 'express';
 import { config } from '../config/index.js';
 import { getPool } from '../db/pool.js';
 import { isRevoked } from '../lib/tokenBlocklist.js';
+import { isAllowedAccount, PRIVATE_MODE_MESSAGE } from '../lib/ownerAccess.js';
 import { sendError } from '../utils/response.js';
 
 
@@ -40,6 +41,13 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     // only thing that stops a deleted account's *other* devices.
     if (await isRevoked(token, payload.sub)) {
       return sendError(res, 401, 'Token has been revoked', { code: 'UNAUTHORIZED' });
+    }
+
+    // Private mode (OWNER_EMAIL): a session for any other account -- including one issued
+    // before private mode was switched on -- stops authenticating. 401 rather than 403 so
+    // the client drops the session and lands on the login page.
+    if (!isAllowedAccount(payload.email)) {
+      return sendError(res, 401, PRIVATE_MODE_MESSAGE, { code: 'UNAUTHORIZED' });
     }
 
     req.user = {
