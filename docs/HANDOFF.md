@@ -1354,5 +1354,13 @@ controls, and this bump covers them too, since there is only one copy.
 ### CI
 
 `security-audit (backend)` and `(frontend)` go green at `--audit-level=critical`.
-**`(mobile)` stays red**: cross-spawn is gone from it too, but the `shell-quote` critical
-described under the `proxy-addr` section is untouched. That is out of scope here.
+
+`(mobile)` needed one more: the `shell-quote` critical described under the `proxy-addr`
+section ([GHSA-pqg4-j6r4-53mv](https://github.com/advisories/GHSA-pqg4-j6r4-53mv),
+vulnerable `>=1.8.4 <1.11.0`). Bumped in the same PR, **1.10.0 → 1.11.0**, by the same
+method: its only dependent, `react-native` → `react-devtools-core@6.1.5`, declares
+`^1.6.1`, so one hand-edited lockfile entry. 1.11.0 has no dependencies, the same
+`engines` and the same publisher; the edited integrity was checked against the tarball
+`npm pack` downloads. It is React Native's dev-tools chain, not reachable in a shipped
+app. With it, **all three audit jobs exit 0** at `--audit-level=critical`. That matters
+beyond this PR: main was red on all three, so every open PR inherited those failures.
