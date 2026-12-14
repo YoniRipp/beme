@@ -19,6 +19,36 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
+    # The Expo SDK pins these to the versions in `expo/bundledNativeModules.json` -- that is
+    # what the `~` and exact ranges in mobile/package.json are. A minor or major bump outside
+    # the SDK's pin is not an upgrade; it is a mismatch with the native runtime the SDK ships
+    # (#410, react-native 0.86 -> 0.88, broke mobile's typecheck outright). They move together,
+    # with `npx expo install --fix`, when the SDK moves. Patch updates are still proposed.
+    ignore:
+      - dependency-name: "expo"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "expo-*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "jest-expo"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "@expo/vector-icons"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "react-native"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "@react-native/*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "react-native-gesture-handler"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "react-native-reanimated"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "react-native-safe-area-context"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "react-native-screens"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "react-native-svg"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "react-native-worklets"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   # Ships separately from the monorepo and carries its own lockfile, so it needs its
   # own entry -- the root workspace resolution does not reach it.
@@ -39,3 +69,10 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
+    # Odd Node majors are never LTS and reach end-of-life six months after release -- Node 25
+    # was already EOL when #420/#421 proposed it, and backend/package.json's `engines` only
+    # names patched 22, 24 and 26 lines. Even majors still come through, so an LTS line move
+    # stays noisy, which is the point of this entry.
+    ignore:
+      - dependency-name: "node"
+        versions: [">=23 <24", ">=25 <26", ">=27 <28", ">=29 <30"]
