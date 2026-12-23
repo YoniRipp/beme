@@ -68,13 +68,3 @@ export function fillWeightsFromLast(exercises: Exercise[], last: Workout | undef
     return { ...e, weightPerSet, weight: first };
   });
 }
-
-/**
- * One week to compare against: for every split day, its newest ticked workout. These are the same
- * workouts `lastTickedByTitle` reads, so keeping only them changes neither "Up next" nor the
- * weights it fills in. `workout` is undefined for a day that was never ticked.
- */
-export function baselineWeek(workouts: Workout[]): Array<{ title: string; workout: Workout | undefined }> {
-  const newest = newestTickedByTitle(workouts);
-  return PPL_TEMPLATES.map((t) => ({ title: t.title, workout: newest.get(normalizeTitle(t.title)) }));
-}
