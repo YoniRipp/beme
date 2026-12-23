@@ -1,5 +1,9 @@
 # Push/Pull/Legs rotation: next day first, weights from last time — Shaping Notes
 
+> **Changed 2026-12-23, by the owner.** *Saving* a day now moves "Up next" on, and deleting that
+> workout moves it back; ticking no longer matters. Weights come from the day's newest saved
+> workout that has any. Where the notes below say "ticked", this replaces it.
+
 > **Changed by the owner, 2026-12-23, after a clickable mockup. Where this differs from the text
 > below, or from `plan.md`, this wins.**
 >

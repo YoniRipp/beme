@@ -5,13 +5,12 @@ import type { Exercise, Workout } from '@/types/workout';
 export const normalizeTitle = (s: string): string => s.trim().toLowerCase();
 
 /**
- * The newest (by date) ticked workout per title, in one pass over the history. Keyed by the
- * normalised title. On a date tie the first one seen wins.
+ * The newest (by date) workout per title, in one pass over the history. Keyed by the normalised
+ * title. On a date tie the first one seen wins. Saved is enough; it need not be ticked.
  */
-export function newestTickedByTitle(workouts: Workout[]): Map<string, Workout> {
+export function newestByTitle(workouts: Workout[]): Map<string, Workout> {
   const newest = new Map<string, Workout>();
   for (const wo of workouts) {
-    if (wo.completed !== true) continue;
     const key = normalizeTitle(wo.title);
     const best = newest.get(key);
     if (!best || wo.date.getTime() > best.date.getTime()) newest.set(key, wo);
@@ -19,14 +18,10 @@ export function newestTickedByTitle(workouts: Workout[]): Map<string, Workout> {
   return newest;
 }
 
-/** The newest (by date) ticked workout with this title, or undefined. */
-export function lastTickedByTitle(workouts: Workout[], title: string): Workout | undefined {
-  return newestTickedByTitle(workouts).get(normalizeTitle(title));
-}
-
 /**
- * The one split day to do next: the day after the newest ticked one, or the first day when none
- * was ticked. Only ticking moves it, never the calendar. Dates carry no time, so when several
+ * The one split day to do next: the day after the newest saved one, or the first day when there
+ * is none. Saving a day moves it on and deleting that workout moves it back, because it is read
+ * from the history each time; the calendar never moves it. Dates carry no time, so when several
  * days share the newest date the cycle continues after the last of them.
  */
 export function nextInRotation(newest: Map<string, Workout>): StarterTemplate {
@@ -92,16 +87,9 @@ export function earnedRaise(target: Exercise, last: Workout | undefined): boolea
 
 const hasWeights = (w: Workout): boolean => w.exercises.some((e) => setWeights(e).some((v) => (v ?? 0) > 0));
 
-/**
- * The workout a day's weights are copied from: its newest ticked one, or, when no ticked one has
- * weights, its newest saved one that does. Weights typed in once never have to be typed again just
- * because the workout was not ticked.
- */
+/** The workout a day's weights are copied from: its newest saved one that has any, ticked or not. */
 export function weightsSource(workouts: Workout[], title: string): Workout | undefined {
-  const sameDay = workouts.filter((w) => normalizeTitle(w.title) === normalizeTitle(title) && hasWeights(w));
-  const newest = (list: Workout[]) =>
-    list.reduce<Workout | undefined>((best, w) => (!best || w.date.getTime() > best.date.getTime() ? w : best), undefined);
-  return newest(sameDay.filter((w) => w.completed)) ?? newest(sameDay);
+  return newestByTitle(workouts.filter(hasWeights)).get(normalizeTitle(title));
 }
 
 /** Reps per set in `last`, by normalised exercise name. First occurrence wins, as for weights. */

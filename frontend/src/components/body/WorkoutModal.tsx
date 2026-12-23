@@ -46,7 +46,7 @@ import { SetRow, EditableSetValueInput } from './SetRow';
 import { ExercisePickerSheet } from './ExercisePickerSheet';
 import { STARTER_TEMPLATES, PPL_TEMPLATES, type StarterTemplate } from '@/lib/workoutTemplates';
 import {
-  newestTickedByTitle,
+  newestByTitle,
   normalizeTitle,
   nextInRotation,
   WEIGHT_STEP,
@@ -65,7 +65,7 @@ export type WorkoutTemplate = Omit<Workout, 'id' | 'date'>;
 /** What the editor says about a loaded starter's weights. `null` means it has nothing true to say. */
 type WeightsNote =
   /** `raisable`: normalised names of the exercises whose last time earned a heavier weight. */
-  | { kind: 'filled'; title: string; date: Date; ticked: boolean; raisable: string[]; lastReps: Record<string, number[]> }
+  | { kind: 'filled'; title: string; date: Date; raisable: string[]; lastReps: Record<string, number[]> }
   | { kind: 'first' }
   | null;
 
@@ -783,17 +783,17 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
   // One pass over the history; every lookup below is O(1). While the history is loading or
   // failed, the list is not the user's real history, so nothing may claim what it says.
   const historyUnreliable = !!workoutsLoading || !!workoutsError;
-  const newestByTitle = useMemo(() => newestTickedByTitle(workouts), [workouts]);
+  const newest = useMemo(() => newestByTitle(workouts), [workouts]);
   // With no history to go by, any day would be a guess that switches once the history arrives.
   const nextDay = useMemo(
-    () => (historyUnreliable && workouts.length === 0 ? null : nextInRotation(newestByTitle)),
-    [historyUnreliable, workouts.length, newestByTitle],
+    () => (historyUnreliable && workouts.length === 0 ? null : nextInRotation(newest)),
+    [historyUnreliable, workouts.length, newest],
   );
-  const nextDayLast = nextDay ? newestByTitle.get(normalizeTitle(nextDay.title)) : undefined;
+  const nextDayLast = nextDay ? newest.get(normalizeTitle(nextDay.title)) : undefined;
   const nextDayFootnote = historyUnreliable
     ? undefined
     : nextDayLast
-      ? `Last ticked ${formatDate(nextDayLast.date, settings.dateFormat)}`
+      ? `Last saved ${formatDate(nextDayLast.date, settings.dateFormat)}`
       : 'Not done yet';
   const [showOtherStarters, setShowOtherStarters] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<{ src: string; alt: string } | null>(null);
@@ -1111,18 +1111,17 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
         completed: false,
       });
       // Only claim what happened: a note about history needs reliable history, and "from your
-      // last ticked" needs at least one exercise that actually received a weight.
+      // last" needs at least one exercise that actually received a weight.
       if (historyUnreliable) {
         setWeightsNote(null);
       } else if (!last) {
-        // Ticked before but without weights: not a first time, and nothing to copy either.
-        setWeightsNote(newestByTitle.has(normalizeTitle(starter.title)) ? null : { kind: 'first' });
+        // Saved before but without weights: not a first time, and nothing to copy either.
+        setWeightsNote(newest.has(normalizeTitle(starter.title)) ? null : { kind: 'first' });
       } else if (exercises.some((e, idx) => e.weight !== starter.exercises[idx].weight)) {
         setWeightsNote({
           kind: 'filled',
           title: starter.title,
           date: last.date,
-          ticked: last.completed,
           // Reps of a workout that was never ticked are a plan, not something that was done.
           raisable: last.completed
             ? starter.exercises.filter((e) => earnedRaise(e, last)).map((e) => normalizeTitle(e.name))
@@ -1133,7 +1132,7 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
         setWeightsNote(null);
       }
     },
-    [workouts, newestByTitle, historyUnreliable, loadTemplate],
+    [workouts, newest, historyUnreliable, loadTemplate],
   );
 
   const saveAsTemplate = () => {
@@ -1287,13 +1286,13 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
                       {showOtherStarters && (
                         <div className="-mx-1 mt-1 grid grid-cols-2 gap-2 px-1 sm:grid-cols-3">
                           {PPL_TEMPLATES.filter((t) => t.id !== nextDay?.id).map((t) => {
-                            const last = newestByTitle.get(normalizeTitle(t.title));
+                            const last = newest.get(normalizeTitle(t.title));
                             return (
                               <StarterCard
                                 key={t.id}
                                 template={t}
                                 onSelect={loadStarterTemplate}
-                                footnote={last && !historyUnreliable ? `Last ticked ${formatDate(last.date, settings.dateFormat)}` : undefined}
+                                footnote={last && !historyUnreliable ? `Last saved ${formatDate(last.date, settings.dateFormat)}` : undefined}
                               />
                             );
                           })}
@@ -1345,7 +1344,7 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
                   <h3 className="text-sm font-medium">Workout</h3>
                   {!workout && weightsNote?.kind === 'filled' && (
                     <p className="text-caption text-success">
-                      Weights from your last {weightsNote.ticked ? 'ticked' : 'saved'} {weightsNote.title}, {formatDate(weightsNote.date, settings.dateFormat)}
+                      Weights from your last {weightsNote.title}, {formatDate(weightsNote.date, settings.dateFormat)}
                     </p>
                   )}
                   {!workout && weightsNote?.kind === 'first' && (

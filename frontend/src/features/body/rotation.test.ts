@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Exercise, Workout } from '@/types/workout';
-import { oneMoreRep, weightsSource, earnedRaise, fillWeightsFromLast, lastTickedByTitle, newestTickedByTitle, nextInRotation } from './rotation';
+import { oneMoreRep, weightsSource, earnedRaise, fillWeightsFromLast, newestByTitle, nextInRotation } from './rotation';
 
 const w = (title: string, ymd: string, completed: boolean, exercises: Exercise[] = []): Workout =>
   ({
@@ -13,7 +13,7 @@ const w = (title: string, ymd: string, completed: boolean, exercises: Exercise[]
     completed,
   }) as Workout;
 
-const next = (ws: Workout[]) => nextInRotation(newestTickedByTitle(ws)).title;
+const next = (ws: Workout[]) => nextInRotation(newestByTitle(ws)).title;
 const ex = (over: Partial<Exercise> & { name: string; sets: number }): Exercise =>
   ({ reps: 5, ...over }) as Exercise;
 
@@ -27,8 +27,16 @@ describe('nextInRotation', () => {
   it('continues after the ticked day', () => {
     expect(next([w('Pull A', '2026-12-11', true)])).toBe('Legs A');
   });
-  it('ignores unticked workouts', () => {
-    expect(next([w('Pull A', '2026-12-11', true), w('Legs A', '2026-12-12', false)])).toBe('Legs A');
+  it('moves on as soon as a day is saved, ticked or not', () => {
+    expect(next([w('Push A', '2026-12-11', false)])).toBe('Pull A');
+    expect(next([w('Pull A', '2026-12-11', true), w('Legs A', '2026-12-12', false)])).toBe('Push B');
+  });
+  it('goes back to a day when its workout is deleted', () => {
+    const pushA = w('Push A', '2026-12-11', false);
+    const pullA = w('Pull A', '2026-12-12', false);
+    expect(next([pushA, pullA])).toBe('Legs A');
+    expect(next([pushA])).toBe('Pull A');
+    expect(next([])).toBe('Push A');
   });
   it('uses date order, not array order', () => {
     expect(next([w('Pull A', '2026-12-11', true), w('Push B', '2026-12-10', true)])).toBe('Legs A');
@@ -70,39 +78,28 @@ describe('nextInRotation, one full cycle', () => {
   });
 });
 
-describe('newestTickedByTitle', () => {
-  it('keeps the newest ticked workout per title, whatever the array order', () => {
+describe('newestByTitle', () => {
+  it('keeps the newest workout per title, whatever the array order', () => {
     const newer = w('Push A', '2026-12-18', true);
-    const map = newestTickedByTitle([newer, w('Push A', '2026-12-10', true), w('Pull A', '2026-12-11', true)]);
+    const map = newestByTitle([newer, w('Push A', '2026-12-10', true), w('Pull A', '2026-12-11', true)]);
     expect(map.get('push a')).toBe(newer);
     expect(map.get('pull a')?.title).toBe('Pull A');
     expect(map.size).toBe(2);
   });
-  it('ignores unticked workouts', () => {
-    const map = newestTickedByTitle([w('Push A', '2026-12-18', false)]);
-    expect(map.size).toBe(0);
+  it('counts a saved workout that was never ticked', () => {
+    const saved = w('Push A', '2026-12-18', false);
+    expect(newestByTitle([saved, w('Push A', '2026-12-10', true)]).get('push a')).toBe(saved);
   });
   it('keys by the trimmed, lower-cased title', () => {
     const a = w('  Push A ', '2026-12-10', true);
-    const map = newestTickedByTitle([a, w('PUSH A', '2026-12-09', true)]);
+    const map = newestByTitle([a, w('PUSH A', '2026-12-09', true)]);
     expect(map.get('push a')).toBe(a);
     expect(map.size).toBe(1);
   });
   it('keeps the first workout on a date tie', () => {
     const first = w('Push A', '2026-12-10', true);
     const second = { ...first, id: 'other' } as Workout;
-    expect(newestTickedByTitle([first, second]).get('push a')).toBe(first);
-  });
-});
-
-describe('lastTickedByTitle', () => {
-  it('returns the newest ticked workout with the title', () => {
-    const a = w('Push A', '2026-12-10', true);
-    const found = lastTickedByTitle(
-      [a, w('Push A', '2026-12-18', false), w('Pull A', '2026-12-11', true)],
-      'Push A',
-    );
-    expect(found).toBe(a);
+    expect(newestByTitle([first, second]).get('push a')).toBe(first);
   });
 });
 
@@ -196,10 +193,10 @@ describe('earnedRaise', () => {
 describe('weightsSource', () => {
   const bench = (weight?: number) => [ex({ name: 'Bench Press', sets: 3, weight })];
 
-  it('prefers a ticked workout, and falls back to a saved one only when none has weights', () => {
+  it('takes the newest saved workout of that day that has weights, ticked or not', () => {
     const ticked = w('Push A', '2026-12-01', true, bench(80));
-    const saved = w('Push A', '2026-12-10', false, bench(90));
-    expect(weightsSource([saved, ticked], 'push a')).toBe(ticked);
+    const saved = w('Push A', '2026-12-10', false, bench(82.5));
+    expect(weightsSource([ticked, saved], 'push a')).toBe(saved);
     expect(weightsSource([saved, w('Push A', '2026-12-12', true, bench())], 'Push A')).toBe(saved);
     expect(weightsSource([w('Pull A', '2026-12-01', true, bench(80))], 'Push A')).toBeUndefined();
   });
