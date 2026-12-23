@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Exercise, Workout } from '@/types/workout';
-import { earnedRaise, fillWeightsFromLast, lastTickedByTitle, newestTickedByTitle, nextInRotation } from './rotation';
+import { oneMoreRep, weightsSource, earnedRaise, fillWeightsFromLast, lastTickedByTitle, newestTickedByTitle, nextInRotation } from './rotation';
 
 const w = (title: string, ymd: string, completed: boolean, exercises: Exercise[] = []): Workout =>
   ({
@@ -190,5 +190,23 @@ describe('earnedRaise', () => {
     expect(after({ weight: 0 })).toBe(false);
     expect(after({ weightPerSet: [80, 80, undefined] })).toBe(false);
     expect(earnedRaise(target, undefined)).toBe(false);
+  });
+});
+
+describe('weightsSource', () => {
+  const bench = (weight?: number) => [ex({ name: 'Bench Press', sets: 3, weight })];
+
+  it('prefers a ticked workout, and falls back to a saved one only when none has weights', () => {
+    const ticked = w('Push A', '2026-12-01', true, bench(80));
+    const saved = w('Push A', '2026-12-10', false, bench(90));
+    expect(weightsSource([saved, ticked], 'push a')).toBe(ticked);
+    expect(weightsSource([saved, w('Push A', '2026-12-12', true, bench())], 'Push A')).toBe(saved);
+    expect(weightsSource([w('Pull A', '2026-12-01', true, bench(80))], 'Push A')).toBeUndefined();
+  });
+});
+
+describe('oneMoreRep', () => {
+  it('counts from the higher of the program and last time, and repeats the last set', () => {
+    expect(oneMoreRep([5, 5, 5], [6, 4])).toEqual([2, 1, 1]);
   });
 });
