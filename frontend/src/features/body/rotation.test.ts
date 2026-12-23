@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import type { Exercise, Workout } from '@/types/workout';
-import { fillWeightsFromLast, lastTickedByTitle, newestTickedByTitle, nextInRotation } from './rotation';
+import {
+  baselineWeek,
+  fillWeightsFromLast,
+  lastTickedByTitle,
+  newestTickedByTitle,
+  nextInRotation,
+} from './rotation';
 
 const w = (title: string, ymd: string, completed: boolean, exercises: Exercise[] = []): Workout =>
   ({
@@ -163,5 +169,33 @@ describe('fillWeightsFromLast', () => {
     fillWeightsFromLast(input, l);
     expect(input).toEqual(snapshot);
     expect(input[0].weightPerSet).toBeUndefined();
+  });
+});
+
+describe('baselineWeek', () => {
+  const wo = (id: string, title: string, day: string, completed = true) =>
+    ({ id, title, date: new Date(`${day}T00:00:00`), type: 'strength', durationMinutes: 60, exercises: [], completed }) as Workout;
+
+  it('takes the newest ticked workout of each day and leaves the rest out', () => {
+    const week = baselineWeek([
+      wo('old', 'Push A', '2026-12-01'),
+      wo('new', 'push a ', '2026-12-10'),
+      wo('planned', 'Push A', '2026-12-30', false),
+      wo('other', 'Upper Body', '2026-12-12'),
+      wo('pull', 'Pull A', '2026-12-11'),
+    ]);
+    expect(week.map((d) => d.workout?.id)).toEqual(['new', 'pull', undefined, undefined, undefined, undefined]);
+  });
+
+  it('keeping only the week changes neither the next day nor the weights source', () => {
+    const all = [
+      wo('1', 'Push A', '2026-12-01'),
+      wo('2', 'Pull A', '2026-12-02'),
+      wo('3', 'Push A', '2026-12-08'),
+      wo('4', 'Legs A', '2026-12-03'),
+    ];
+    const kept = baselineWeek(all).flatMap((d) => (d.workout ? [d.workout] : []));
+    expect(nextInRotation(newestTickedByTitle(kept)).title).toBe(nextInRotation(newestTickedByTitle(all)).title);
+    expect(lastTickedByTitle(kept, 'Push A')).toBe(lastTickedByTitle(all, 'Push A'));
   });
 });

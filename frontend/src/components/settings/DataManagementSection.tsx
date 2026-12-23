@@ -1,4 +1,5 @@
-import { Database, Download, RefreshCw, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { CalendarCheck, Database, Download, RefreshCw, Trash2 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { storage, STORAGE_KEYS } from '@/lib/storage';
@@ -7,6 +8,7 @@ import { exportAllData, downloadFile } from '@/lib/export';
 import { DEFAULT_SETTINGS } from '@/types/settings';
 import { toast } from '@/components/shared/ToastProvider';
 import { SettingsSection } from './SettingsSection';
+import { WorkoutCleanupDialog } from './WorkoutCleanupDialog';
 
 interface DataManagementSectionProps {
   onResetClick: () => void;
@@ -15,6 +17,7 @@ interface DataManagementSectionProps {
 
 export function DataManagementSection({ onResetClick, onClearClick }: DataManagementSectionProps) {
   const queryClient = useQueryClient();
+  const [cleanupOpen, setCleanupOpen] = useState(false);
 
   const handleExportData = () => {
     try {
@@ -43,6 +46,10 @@ export function DataManagementSection({ onResetClick, onClearClick }: DataManage
           <Download className="w-4 h-4 mr-2" />
           Export All Data
         </Button>
+        <Button onClick={() => setCleanupOpen(true)} variant="outline" className="w-full">
+          <CalendarCheck className="w-4 h-4 mr-2" />
+          Keep One Week of Workouts
+        </Button>
         <Button onClick={onResetClick} variant="outline" className="w-full">
           <RefreshCw className="w-4 h-4 mr-2" />
           Reset Settings to Defaults
@@ -52,6 +59,7 @@ export function DataManagementSection({ onResetClick, onClearClick }: DataManage
           Clear All Data
         </Button>
       </div>
+      {cleanupOpen && <WorkoutCleanupDialog onClose={() => setCleanupOpen(false)} />}
     </SettingsSection>
   );
 }
