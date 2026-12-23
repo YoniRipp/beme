@@ -571,6 +571,57 @@ describe('PPL rotation picker', () => {
     expect(screen.getByText(/Weights from your last ticked Push A, /)).toBeInTheDocument();
   });
 
+  it('offers a raise after a full last time, applies it to every set, and can undo it', async () => {
+    const user = userEvent.setup();
+    workoutsState.list = pushANext([80, 82.5, 85]);
+    renderNew();
+    await user.click(upNext().getByRole('button', { name: /^Push A/ }));
+
+    const weights = () =>
+      [1, 2, 3].map((n) => (screen.getAllByLabelText(`Set ${n} weight in kg`)[0] as HTMLInputElement).valueAsNumber);
+    // Nothing goes up by itself.
+    expect(weights()).toEqual([80, 82.5, 85]);
+
+    await user.click(screen.getByRole('button', { name: 'Add 2.5 kg to every set of Bench Press' }));
+    expect(weights()).toEqual([82.5, 85, 87.5]);
+
+    await user.click(screen.getByRole('button', { name: 'Undo the extra 2.5 kg on Bench Press' }));
+    expect(weights()).toEqual([80, 82.5, 85]);
+  });
+
+  it('offers no raise when a set fell short last time', async () => {
+    const user = userEvent.setup();
+    const [pushA, legsB] = pushANext([80, 80, 80]);
+    pushA.exercises[0].repsPerSet = [5, 5, 3];
+    workoutsState.list = [pushA, legsB];
+    renderNew();
+    await user.click(upNext().getByRole('button', { name: /^Push A/ }));
+
+    expect(screen.getAllByLabelText('Set 1 weight in kg')[0]).toHaveValue(80);
+    expect(screen.queryByRole('button', { name: /^Add 2\.5 kg/ })).toBeNull();
+  });
+
+  it('does not present a planned workout as last time', async () => {
+    const user = userEvent.setup();
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    workoutsState.list = [
+      ...pushANext([80, 80, 80]),
+      w('Pull A', new Date(2025, 11, 14), false, [75, 75, 75]),
+      w('Push A', new Date(), false, [90, 90, 90]),
+      w('Push A', tomorrow, false, [95, 95, 95]),
+    ];
+    // Legs B carries Bench Press in this fixture; without weights it would hide the ones above.
+    workoutsState.list = workoutsState.list.filter((x) => x.title !== 'Legs B');
+    workoutsState.list.push({ ...w('Legs B', new Date(2025, 11, 15), true), exercises: [] });
+    renderNew();
+    await user.click(upNext().getByRole('button', { name: /^Push A/ }));
+
+    // The past unticked workout still counts; today's and tomorrow's plans do not.
+    expect(screen.getByText(/75kg/)).toBeInTheDocument();
+    expect(screen.queryByText(/9[05]kg/)).toBeNull();
+  });
+
   it('says so when the day has never been ticked', async () => {
     const user = userEvent.setup();
     renderNew();
