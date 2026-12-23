@@ -532,15 +532,17 @@ describe('PPL rotation picker', () => {
     expect(screen.queryByText(/rest day/i)).toBeNull();
   });
 
-  it('ignores an unticked workout when picking Up next', () => {
-    workoutsState.list = [
-      w('Pull A', new Date(2025, 11, 11), true),
-      w('Legs A', new Date(2025, 11, 12), false),
-    ];
-    renderNew();
+  it('moves Up next on once a day is saved, and back when it is deleted', () => {
+    const pushA = w('Push A', new Date(2025, 11, 11), false);
+    workoutsState.list = [pushA];
+    const { rerender } = renderNew();
+    expect(upNext().getByText('Pull A')).toBeInTheDocument();
 
-    expect(within(screen.getByRole('region', { name: 'Up next' })).getByText('Legs A')).toBeInTheDocument();
+    workoutsState.list = [];
+    rerender(<WorkoutModal open={true} onOpenChange={vi.fn()} onSave={vi.fn()} />);
+    expect(upNext().getByText('Push A')).toBeInTheDocument();
   });
+
 
   it('keeps the non-split starters behind Other routines', async () => {
     const user = userEvent.setup();
@@ -570,7 +572,7 @@ describe('PPL rotation picker', () => {
     await user.click(upNext().getByRole('button', { name: /^Push A/ }));
 
     expect(screen.getAllByLabelText('Set 1 weight in kg')[0]).toHaveValue(80);
-    expect(screen.getByText(/Weights from your last ticked Push A, /)).toBeInTheDocument();
+    expect(screen.getByText(/Weights from your last Push A, /)).toBeInTheDocument();
   });
 
   it('offers a raise after a full last time, applies it to every set, and can undo it', async () => {
@@ -620,7 +622,7 @@ describe('PPL rotation picker', () => {
       await user.click(screen.getByRole('button', { name: /^Push A/ }));
 
       expect(cells('weight in kg')).toEqual([80, 80, 80]);
-      expect(screen.getByText(/Weights from your last saved Push A, /)).toBeInTheDocument();
+      expect(screen.getByText(/Weights from your last Push A, /)).toBeInTheDocument();
       expect(all(/\+2\.5 kg to all/)).toBeInTheDocument();
     });
 
@@ -673,7 +675,9 @@ describe('PPL rotation picker', () => {
     workoutsState.list = workoutsState.list.filter((x) => x.title !== 'Legs B');
     workoutsState.list.push({ ...w('Legs B', new Date(2025, 11, 15), true), exercises: [] });
     renderNew();
-    await user.click(upNext().getByRole('button', { name: /^Push A/ }));
+    // Push A is already saved, so it is no longer next.
+    await user.click(screen.getByRole('button', { name: 'Other routines' }));
+    await user.click(screen.getByRole('button', { name: /^Push A/ }));
 
     // The past unticked workout still counts; today's and tomorrow's plans do not.
     expect(screen.getByText(/75kg/)).toBeInTheDocument();
@@ -690,10 +694,10 @@ describe('PPL rotation picker', () => {
     expect(screen.getAllByLabelText('Set 1 weight in kg')[0]).toHaveValue(0);
   });
 
-  it('shows Last ticked or Not done yet on the card', () => {
+  it('shows Last saved or Not done yet on the card', () => {
     workoutsState.list = pushANext();
     const { unmount } = renderNew();
-    expect(upNext().getByRole('button')).toHaveTextContent(/Last ticked/);
+    expect(upNext().getByRole('button')).toHaveTextContent(/Last saved/);
     unmount();
 
     workoutsState.list = [w('Push A', new Date(2025, 11, 10), true)];
@@ -717,7 +721,7 @@ describe('PPL rotation picker', () => {
 
     // Load the starter first, so a note is on screen.
     await user.click(upNext().getByRole('button', { name: /^Push A/ }));
-    expect(screen.getByText(/Weights from your last ticked Push A, /)).toBeInTheDocument();
+    expect(screen.getByText(/Weights from your last Push A, /)).toBeInTheDocument();
 
     // Exact name: starter cards carry their description in their name, only the saved chip is just "Push A".
     await user.click(screen.getByRole('button', { name: 'Push A' }));
@@ -735,7 +739,7 @@ describe('PPL rotation picker', () => {
     setState();
     renderNew();
 
-    expect(screen.queryByText(/Last ticked/)).toBeNull();
+    expect(screen.queryByText(/Last saved/)).toBeNull();
     expect(screen.queryByText(/Not done yet/)).toBeNull();
 
     await user.click(upNext().getByRole('button', { name: /^Push A/ }));
