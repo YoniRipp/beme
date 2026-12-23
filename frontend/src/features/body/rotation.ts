@@ -68,3 +68,24 @@ export function fillWeightsFromLast(exercises: Exercise[], last: Workout | undef
     return { ...e, weightPerSet, weight: first };
   });
 }
+
+/** What one tap on the raise button adds to every set. The same step as the set steppers. */
+export const WEIGHT_STEP = 2.5;
+
+/**
+ * Did last time earn a heavier weight? True when every set the program asks for was logged with a
+ * weight and at least the program's reps. Sets may be ticked one by one or not at all (the whole
+ * workout can be ticked from its card), so a set left unticked counts against it only when
+ * another set of the exercise was ticked.
+ */
+export function earnedRaise(target: Exercise, last: Workout | undefined): boolean {
+  const prev = last?.exercises.find((p) => normalizeTitle(p.name) === normalizeTitle(target.name));
+  if (!prev || prev.sets < target.sets) return false;
+  const reps = prev.repsPerSet?.length === prev.sets ? prev.repsPerSet : Array.from({ length: prev.sets }, () => prev.reps);
+  const ticks = prev.completedPerSet ?? [];
+  const tickedOneByOne = ticks.some(Boolean);
+  const weights = setWeights(prev);
+  return Array.from({ length: target.sets }, (_, i) => i).every(
+    (i) => (weights[i] ?? 0) > 0 && reps[i] >= target.reps && (!tickedOneByOne || ticks[i] === true),
+  );
+}

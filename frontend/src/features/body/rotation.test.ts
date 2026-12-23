@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Exercise, Workout } from '@/types/workout';
-import { fillWeightsFromLast, lastTickedByTitle, newestTickedByTitle, nextInRotation } from './rotation';
+import { earnedRaise, fillWeightsFromLast, lastTickedByTitle, newestTickedByTitle, nextInRotation } from './rotation';
 
 const w = (title: string, ymd: string, completed: boolean, exercises: Exercise[] = []): Workout =>
   ({
@@ -163,5 +163,32 @@ describe('fillWeightsFromLast', () => {
     fillWeightsFromLast(input, l);
     expect(input).toEqual(snapshot);
     expect(input[0].weightPerSet).toBeUndefined();
+  });
+});
+
+describe('earnedRaise', () => {
+  const target = ex({ name: 'Bench Press', sets: 3, reps: 5 });
+  const after = (over: Partial<Exercise>) =>
+    earnedRaise(target, w('Push A', '2026-12-10', true, [ex({ name: 'bench press ', sets: 3, weight: 80, ...over })]));
+
+  it('is earned when every set reached the program reps', () => {
+    expect(after({ repsPerSet: [5, 6, 5] })).toBe(true);
+    expect(after({ completedPerSet: [true, true, true] })).toBe(true);
+  });
+  it('is not earned when one set fell short', () => {
+    expect(after({ repsPerSet: [5, 5, 4] })).toBe(false);
+  });
+  it('is not earned when a set was skipped or left unticked', () => {
+    expect(after({ sets: 2 })).toBe(false);
+    expect(after({ completedPerSet: [true, true, false] })).toBe(false);
+  });
+  it('trusts the reps when the whole workout was ticked without ticking sets', () => {
+    expect(after({ completedPerSet: [false, false, false] })).toBe(true);
+  });
+  it('is not earned without a weight on every set, or without a last time', () => {
+    expect(after({ weight: undefined })).toBe(false);
+    expect(after({ weight: 0 })).toBe(false);
+    expect(after({ weightPerSet: [80, 80, undefined] })).toBe(false);
+    expect(earnedRaise(target, undefined)).toBe(false);
   });
 });

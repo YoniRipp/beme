@@ -571,6 +571,36 @@ describe('PPL rotation picker', () => {
     expect(screen.getByText(/Weights from your last ticked Push A, /)).toBeInTheDocument();
   });
 
+  it('offers a raise after a full last time, applies it to every set, and can undo it', async () => {
+    const user = userEvent.setup();
+    workoutsState.list = pushANext([80, 82.5, 85]);
+    renderNew();
+    await user.click(upNext().getByRole('button', { name: /^Push A/ }));
+
+    const weights = () =>
+      [1, 2, 3].map((n) => (screen.getAllByLabelText(`Set ${n} weight in kg`)[0] as HTMLInputElement).valueAsNumber);
+    // Nothing goes up by itself.
+    expect(weights()).toEqual([80, 82.5, 85]);
+
+    await user.click(screen.getByRole('button', { name: 'Add 2.5 kg to every set of Bench Press' }));
+    expect(weights()).toEqual([82.5, 85, 87.5]);
+
+    await user.click(screen.getByRole('button', { name: 'Undo the extra 2.5 kg on Bench Press' }));
+    expect(weights()).toEqual([80, 82.5, 85]);
+  });
+
+  it('offers no raise when a set fell short last time', async () => {
+    const user = userEvent.setup();
+    const [pushA, legsB] = pushANext([80, 80, 80]);
+    pushA.exercises[0].repsPerSet = [5, 5, 3];
+    workoutsState.list = [pushA, legsB];
+    renderNew();
+    await user.click(upNext().getByRole('button', { name: /^Push A/ }));
+
+    expect(screen.getAllByLabelText('Set 1 weight in kg')[0]).toHaveValue(80);
+    expect(screen.queryByRole('button', { name: /^Add 2\.5 kg/ })).toBeNull();
+  });
+
   it('says so when the day has never been ticked', async () => {
     const user = userEvent.setup();
     renderNew();
