@@ -601,6 +601,27 @@ describe('PPL rotation picker', () => {
     expect(screen.queryByRole('button', { name: /^Add 2\.5 kg/ })).toBeNull();
   });
 
+  it('does not present a planned workout as last time', async () => {
+    const user = userEvent.setup();
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    workoutsState.list = [
+      ...pushANext([80, 80, 80]),
+      w('Pull A', new Date(2025, 11, 14), false, [75, 75, 75]),
+      w('Push A', new Date(), false, [90, 90, 90]),
+      w('Push A', tomorrow, false, [95, 95, 95]),
+    ];
+    // Legs B carries Bench Press in this fixture; without weights it would hide the ones above.
+    workoutsState.list = workoutsState.list.filter((x) => x.title !== 'Legs B');
+    workoutsState.list.push({ ...w('Legs B', new Date(2025, 11, 15), true), exercises: [] });
+    renderNew();
+    await user.click(upNext().getByRole('button', { name: /^Push A/ }));
+
+    // The past unticked workout still counts; today's and tomorrow's plans do not.
+    expect(screen.getByText(/75kg/)).toBeInTheDocument();
+    expect(screen.queryByText(/9[05]kg/)).toBeNull();
+  });
+
   it('says so when the day has never been ticked', async () => {
     const user = userEvent.setup();
     renderNew();

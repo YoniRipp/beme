@@ -804,10 +804,13 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
   const [handoffExercises, setHandoffExercises] = useState<Exercise[] | null>(null);
 
   // Most recent prior performance of each exercise (by name), for the "Last time" hint.
+  // An unticked workout from today on is a plan, not a performance. Older unticked ones still
+  // count: not everyone ticks what they logged.
   const previousByName = useMemo(() => {
     const map = new Map<string, { date: Date; exercise: Exercise }>();
+    const today = toLocalDateString(new Date());
     [...workouts]
-      .filter((w) => w.id !== workout?.id)
+      .filter((w) => w.id !== workout?.id && (w.completed || toLocalDateString(new Date(w.date)) < today))
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
       .forEach((w) => {
         w.exercises.forEach((ex) => {
