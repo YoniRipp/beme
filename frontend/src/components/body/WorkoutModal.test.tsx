@@ -549,12 +549,14 @@ describe('PPL rotation picker', () => {
     const toggle = screen.getByRole('button', { name: 'Other routines' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('Upper Body')).toBeNull();
+    expect(screen.queryByText('Pull A')).toBeNull();
 
     await user.click(toggle);
 
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Upper Body')).toBeInTheDocument();
-    expect(screen.queryByText('Pull A')).toBeNull();
+    // The other split days are here too, so any day can be repeated.
+    expect(screen.getByText('Pull A')).toBeInTheDocument();
   });
 
   it('fills weights from the last ticked workout with the same title', async () => {
@@ -599,6 +601,62 @@ describe('PPL rotation picker', () => {
 
     expect(screen.getAllByLabelText('Set 1 weight in kg')[0]).toHaveValue(80);
     expect(screen.queryByRole('button', { name: /^Add 2\.5 kg/ })).toBeNull();
+  });
+
+  describe('repeating a day', () => {
+    const cells = (what: string) =>
+      [1, 2, 3].map((n) => (screen.getAllByLabelText(`Set ${n} ${what}`)[0] as HTMLInputElement).valueAsNumber);
+    const all = (name: RegExp) =>
+      within(screen.getByRole('group', { name: 'Compared with last time' })).getByRole('button', { name });
+
+    it('loads a day that is not next, with its weights, even when it was never ticked', async () => {
+      const user = userEvent.setup();
+      workoutsState.list = [
+        w('Pull A', new Date(2025, 11, 16), true),
+        { ...w('Push A', new Date(2025, 11, 15), false, [80, 80, 80]) },
+      ];
+      renderNew();
+      await user.click(screen.getByRole('button', { name: 'Other routines' }));
+      await user.click(screen.getByRole('button', { name: /^Push A/ }));
+
+      expect(cells('weight in kg')).toEqual([80, 80, 80]);
+      expect(screen.getByText(/Weights from your last saved Push A, /)).toBeInTheDocument();
+      expect(all(/\+2\.5 kg to all/)).toBeInTheDocument();
+    });
+
+    it('raises all weights or all reps, never both, and undoes either', async () => {
+      const user = userEvent.setup();
+      const [pushA, legsB] = pushANext([80, 82.5, 85]);
+      pushA.exercises[0].repsPerSet = [6, 5, 4];
+      workoutsState.list = [pushA, legsB];
+      renderNew();
+      await user.click(upNext().getByRole('button', { name: /^Push A/ }));
+
+      await user.click(all(/\+2\.5 kg to all/));
+      expect(cells('weight in kg')).toEqual([82.5, 85, 87.5]);
+
+      // One more than last time, or than the program's 5 where last time fell short of it.
+      await user.click(all(/\+1 rep to all/));
+      expect(cells('weight in kg')).toEqual([80, 82.5, 85]);
+      expect(cells('reps')).toEqual([7, 6, 6]);
+
+      await user.click(all(/\+1 rep to all/));
+      expect(cells('reps')).toEqual([5, 5, 5]);
+    });
+
+    it('lets one exercise out of the raise without raising any other twice', async () => {
+      const user = userEvent.setup();
+      workoutsState.list = pushANext([80, 80, 80]);
+      renderNew();
+      await user.click(upNext().getByRole('button', { name: /^Push A/ }));
+
+      await user.click(screen.getByRole('button', { name: 'Add 2.5 kg to every set of Bench Press' }));
+      expect(all(/\+2\.5 kg to all/)).toHaveAttribute('aria-pressed', 'true');
+      await user.click(screen.getByRole('button', { name: 'Undo the extra 2.5 kg on Bench Press' }));
+      expect(all(/\+2\.5 kg to all/)).toHaveAttribute('aria-pressed', 'false');
+      await user.click(all(/\+2\.5 kg to all/));
+      expect(cells('weight in kg')).toEqual([82.5, 82.5, 82.5]);
+    });
   });
 
   it('does not present a planned workout as last time', async () => {

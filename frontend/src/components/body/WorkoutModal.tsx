@@ -51,6 +51,9 @@ import {
   nextInRotation,
   WEIGHT_STEP,
   earnedRaise,
+  oneMoreRep,
+  repsByExercise,
+  weightsSource,
   fillWeightsFromLast,
 } from '@/features/body/rotation';
 import { useRestTimer, DEFAULT_REST_SECONDS, type RestTimer as RestTimerState } from '@/hooks/useRestTimer';
@@ -62,7 +65,7 @@ export type WorkoutTemplate = Omit<Workout, 'id' | 'date'>;
 /** What the editor says about a loaded starter's weights. `null` means it has nothing true to say. */
 type WeightsNote =
   /** `raisable`: normalised names of the exercises whose last time earned a heavier weight. */
-  | { kind: 'filled'; title: string; date: Date; raisable: string[] }
+  | { kind: 'filled'; title: string; date: Date; ticked: boolean; raisable: string[]; lastReps: Record<string, number[]> }
   | { kind: 'first' }
   | null;
 
@@ -772,6 +775,8 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
   const [weightsNote, setWeightsNote] = useState<WeightsNote>(null);
   /** Exercises (normalised names) whose offered raise is currently applied. */
   const [raised, setRaised] = useState<string[]>([]);
+  /** Reps added per set by "+1 rep", by exercise, so it can be undone. `null` when not applied. */
+  const [addedReps, setAddedReps] = useState<Record<string, number[]> | null>(null);
   const sectionId = useId();
   const { exercises: catalogExercises, getImageUrl } = useExercises();
   const { workouts, workoutsLoading, workoutsError, updateWorkout } = useWorkouts();
@@ -932,15 +937,72 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
     setValue(`exercises.${exerciseIdx}.weight`, next.find((item) => item !== undefined), { shouldValidate: true, shouldDirty: true });
   };
 
-  /** Add the offered step to every weighted set, or take it back off. */
-  const toggleRaise = (exerciseIdx: number, key: string) => {
+  const keyOf = (ex: { name?: string } | undefined) => normalizeTitle(ex?.name ?? '');
+
+  /** Add or take off one weight step on every weighted set of one exercise. */
+  const shiftWeights = (exerciseIdx: number, step: number) => {
     const weights = watchedExercises?.[exerciseIdx]?.weightPerSet;
     if (!weights) return;
-    const step = raised.includes(key) ? -WEIGHT_STEP : WEIGHT_STEP;
     const next = weights.map((v) => (v === undefined ? v : Math.max(0, v + step)));
     setValue(`exercises.${exerciseIdx}.weightPerSet`, next, { shouldValidate: true, shouldDirty: true });
     setValue(`exercises.${exerciseIdx}.weight`, next.find((v) => v !== undefined), { shouldValidate: true, shouldDirty: true });
-    setRaised((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  };
+
+  const toggleRaise = (exerciseIdx: number, key: string) => {
+    const on = raised.includes(key);
+    shiftWeights(exerciseIdx, on ? -WEIGHT_STEP : WEIGHT_STEP);
+    setRaised(on ? raised.filter((k) => k !== key) : [...raised, key]);
+  };
+
+  const weightedKeys = (watchedExercises ?? [])
+    .filter((ex) => ex?.weightPerSet?.some((v) => v !== undefined))
+    .map(keyOf);
+  const allRaised = weightedKeys.length > 0 && weightedKeys.every((k) => raised.includes(k));
+
+  const undoReps = () => {
+    if (!addedReps) return;
+    (watchedExercises ?? []).forEach((ex, idx) => {
+      const added = addedReps[keyOf(ex)];
+      if (added && ex.repsPerSet) setReps(idx, ex.repsPerSet.map((n, i) => Math.max(0, n - (added[i] ?? 0))));
+    });
+    setAddedReps(null);
+  };
+
+  const undoAllWeights = () => {
+    (watchedExercises ?? []).forEach((ex, idx) => {
+      if (raised.includes(keyOf(ex))) shiftWeights(idx, -WEIGHT_STEP);
+    });
+    setRaised([]);
+  };
+
+  const setReps = (exerciseIdx: number, next: number[]) => {
+    setValue(`exercises.${exerciseIdx}.repsPerSet`, next, { shouldValidate: true, shouldDirty: true });
+    setValue(`exercises.${exerciseIdx}.reps`, next[0] ?? 0, { shouldValidate: true, shouldDirty: true });
+  };
+
+  /** Heavier or one more rep, never both: choosing one takes the other back off. */
+  const toggleAllWeights = () => {
+    if (allRaised) return undoAllWeights();
+    undoReps();
+    (watchedExercises ?? []).forEach((ex, idx) => {
+      if (!raised.includes(keyOf(ex))) shiftWeights(idx, WEIGHT_STEP);
+    });
+    setRaised(weightedKeys);
+  };
+
+  const toggleAllReps = () => {
+    if (addedReps) return undoReps();
+    if (weightsNote?.kind !== 'filled') return;
+    undoAllWeights();
+    const added: Record<string, number[]> = {};
+    (watchedExercises ?? []).forEach((ex, idx) => {
+      const last = weightsNote.lastReps[keyOf(ex)];
+      if (!last || !ex.repsPerSet) return;
+      const add = oneMoreRep(ex.repsPerSet, last);
+      added[keyOf(ex)] = add;
+      setReps(idx, ex.repsPerSet.map((n, i) => n + add[i]));
+    });
+    setAddedReps(added);
   };
 
   useEffect(() => {
@@ -1037,9 +1099,10 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
   /** Built-in routines carry a description the saved-template shape has no room for. */
   const loadStarterTemplate = useCallback(
     (starter: StarterTemplate) => {
-      const last = newestByTitle.get(normalizeTitle(starter.title));
+      const last = weightsSource(workouts, starter.title);
       const exercises = fillWeightsFromLast(starter.exercises, last);
       setRaised([]);
+      setAddedReps(null);
       loadTemplate({
         title: starter.title,
         type: starter.type,
@@ -1052,19 +1115,25 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
       if (historyUnreliable) {
         setWeightsNote(null);
       } else if (!last) {
-        setWeightsNote({ kind: 'first' });
+        // Ticked before but without weights: not a first time, and nothing to copy either.
+        setWeightsNote(newestByTitle.has(normalizeTitle(starter.title)) ? null : { kind: 'first' });
       } else if (exercises.some((e, idx) => e.weight !== starter.exercises[idx].weight)) {
         setWeightsNote({
           kind: 'filled',
           title: starter.title,
           date: last.date,
-          raisable: starter.exercises.filter((e) => earnedRaise(e, last)).map((e) => normalizeTitle(e.name)),
+          ticked: last.completed,
+          // Reps of a workout that was never ticked are a plan, not something that was done.
+          raisable: last.completed
+            ? starter.exercises.filter((e) => earnedRaise(e, last)).map((e) => normalizeTitle(e.name))
+            : [],
+          lastReps: repsByExercise(last),
         });
       } else {
         setWeightsNote(null);
       }
     },
-    [newestByTitle, historyUnreliable, loadTemplate],
+    [workouts, newestByTitle, historyUnreliable, loadTemplate],
   );
 
   const saveAsTemplate = () => {
@@ -1217,6 +1286,17 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
                       </Button>
                       {showOtherStarters && (
                         <div className="-mx-1 mt-1 grid grid-cols-2 gap-2 px-1 sm:grid-cols-3">
+                          {PPL_TEMPLATES.filter((t) => t.id !== nextDay?.id).map((t) => {
+                            const last = newestByTitle.get(normalizeTitle(t.title));
+                            return (
+                              <StarterCard
+                                key={t.id}
+                                template={t}
+                                onSelect={loadStarterTemplate}
+                                footnote={last && !historyUnreliable ? `Last ticked ${formatDate(last.date, settings.dateFormat)}` : undefined}
+                              />
+                            );
+                          })}
                           {OTHER_STARTERS.map((t) => (
                             <StarterCard key={t.id} template={t} onSelect={loadStarterTemplate} />
                           ))}
@@ -1265,7 +1345,7 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
                   <h3 className="text-sm font-medium">Workout</h3>
                   {!workout && weightsNote?.kind === 'filled' && (
                     <p className="text-caption text-success">
-                      Weights from your last ticked {weightsNote.title}, {formatDate(weightsNote.date, settings.dateFormat)}
+                      Weights from your last {weightsNote.ticked ? 'ticked' : 'saved'} {weightsNote.title}, {formatDate(weightsNote.date, settings.dateFormat)}
                     </p>
                   )}
                   {!workout && weightsNote?.kind === 'first' && (
@@ -1347,6 +1427,29 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
                       Add Exercise
                     </Button>
                   </div>
+                  {!workout && weightsNote?.kind === 'filled' && (
+                    <div role="group" aria-label="Compared with last time" className="mb-3 grid grid-cols-2 gap-2">
+                      <Button
+                        type="button"
+                        variant={allRaised ? 'default' : 'outline'}
+                        aria-pressed={allRaised}
+                        className="min-h-11"
+                        onClick={toggleAllWeights}
+                        disabled={weightedKeys.length === 0}
+                      >
+                        +{WEIGHT_STEP} {unit} to all
+                      </Button>
+                      <Button
+                        type="button"
+                        variant={addedReps ? 'default' : 'outline'}
+                        aria-pressed={!!addedReps}
+                        className="min-h-11"
+                        onClick={toggleAllReps}
+                      >
+                        +1 rep to all
+                      </Button>
+                    </div>
+                  )}
                   <div className="mb-3 flex items-center gap-2 rounded-xl border border-border bg-muted/40 px-3 py-2">
                     <RestTimer timer={restTimer} />
                   </div>
@@ -1361,12 +1464,14 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
                       const exerciseImageUrl = exerciseName ? getImageUrl(exerciseName) : undefined;
                       const prevForEx = getPrevious(exerciseName);
                       const raiseKey = normalizeTitle(exerciseName ?? '');
+                      const isRaised = raised.includes(raiseKey);
+                      // Offered when earned, and on anything raised, so that "+2.5 to all" can be
+                      // taken back for a single exercise.
                       const canRaise =
                         !workout &&
                         weightsNote?.kind === 'filled' &&
-                        weightsNote.raisable.includes(raiseKey) &&
+                        (isRaised || (!addedReps && weightsNote.raisable.includes(raiseKey))) &&
                         weightPerSet.some((v) => v !== undefined);
-                      const isRaised = raised.includes(raiseKey);
                       return (
                         <div key={field.id} className="rounded-2xl border border-border bg-card p-3 shadow-card">
                           {/* Exercise header: thumbnail + name + remove */}

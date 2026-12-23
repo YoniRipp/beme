@@ -89,3 +89,35 @@ export function earnedRaise(target: Exercise, last: Workout | undefined): boolea
     (i) => (weights[i] ?? 0) > 0 && reps[i] >= target.reps && (!tickedOneByOne || ticks[i] === true),
   );
 }
+
+const hasWeights = (w: Workout): boolean => w.exercises.some((e) => setWeights(e).some((v) => (v ?? 0) > 0));
+
+/**
+ * The workout a day's weights are copied from: its newest ticked one, or, when no ticked one has
+ * weights, its newest saved one that does. Weights typed in once never have to be typed again just
+ * because the workout was not ticked.
+ */
+export function weightsSource(workouts: Workout[], title: string): Workout | undefined {
+  const sameDay = workouts.filter((w) => normalizeTitle(w.title) === normalizeTitle(title) && hasWeights(w));
+  const newest = (list: Workout[]) =>
+    list.reduce<Workout | undefined>((best, w) => (!best || w.date.getTime() > best.date.getTime() ? w : best), undefined);
+  return newest(sameDay.filter((w) => w.completed)) ?? newest(sameDay);
+}
+
+/** Reps per set in `last`, by normalised exercise name. First occurrence wins, as for weights. */
+export function repsByExercise(last: Workout): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const e of last.exercises) {
+    out[normalizeTitle(e.name)] ??=
+      e.repsPerSet?.length === e.sets ? e.repsPerSet : Array.from({ length: e.sets }, () => e.reps);
+  }
+  return out;
+}
+
+/**
+ * What to add to each set for "one more rep than last time". The routine loads the program's reps,
+ * so the count starts from whichever is higher. A set beyond last time's follows its last set.
+ */
+export function oneMoreRep(current: number[], last: number[]): number[] {
+  return current.map((r, i) => Math.max(r, last[Math.min(i, last.length - 1)] ?? 0) + 1 - r);
+}
