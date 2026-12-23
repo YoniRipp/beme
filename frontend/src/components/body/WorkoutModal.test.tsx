@@ -1,10 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { WorkoutModal } from './WorkoutModal';
 import { Workout } from '@/types/workout';
+import { storage } from '@/lib/storage';
 
-const { updateWorkoutMock } = vi.hoisted(() => ({ updateWorkoutMock: vi.fn() }));
+const { updateWorkoutMock, workoutsState } = vi.hoisted(() => ({
+  updateWorkoutMock: vi.fn(),
+  workoutsState: { list: [] as Workout[], loading: false, error: null as Error | null },
+}));
 
 vi.mock('@/lib/storage', () => ({
   storage: { get: vi.fn(() => []), set: vi.fn(), remove: vi.fn(), clear: vi.fn() },
@@ -35,11 +39,19 @@ vi.mock('@/hooks/useExercises', async (importOriginal) => ({
 }));
 
 vi.mock('@/hooks/useWorkouts', () => ({
-  useWorkouts: () => ({ workouts: [], updateWorkout: updateWorkoutMock }),
+  useWorkouts: () => ({
+    workouts: workoutsState.list,
+    workoutsLoading: workoutsState.loading,
+    workoutsError: workoutsState.error,
+    updateWorkout: updateWorkoutMock,
+  }),
 }));
 
 describe('WorkoutModal', () => {
   beforeEach(() => {
+    workoutsState.list = [];
+    workoutsState.loading = false;
+    workoutsState.error = null;
     updateWorkoutMock.mockReset();
     updateWorkoutMock.mockResolvedValue(undefined);
   });
@@ -161,6 +173,7 @@ describe('WorkoutModal', () => {
     await user.click(screen.getByRole('button', { name: /settings/i }));
 
     expect(screen.getByRole('heading', { name: 'Edit Workout' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Up next' })).toBeNull();
     expect(screen.getByDisplayValue('Bench Press')).toBeInTheDocument();
     expect(screen.getByLabelText('Set 1 reps')).toHaveValue(10);
     expect(screen.getByLabelText('Set 2 reps')).toHaveValue(8);
@@ -462,5 +475,186 @@ describe('WorkoutModal', () => {
       await waitFor(() => expect(onSave).toHaveBeenCalled());
       expect(onSave.mock.calls[0][0].exercises[0].completedPerSet).toEqual([true, false]);
     });
+  });
+});
+
+describe('PPL rotation picker', () => {
+  const w = (
+    title: string,
+    date: Date,
+    completed: boolean,
+    weights?: number[],
+  ): Workout => ({
+    id: `${title}-${date.getTime()}`,
+    date,
+    title,
+    type: 'strength',
+    durationMinutes: 60,
+    completed,
+    exercises: [
+      { name: 'Bench Press', sets: 3, reps: 5, weightPerSet: weights, weight: weights?.[0] },
+    ],
+  });
+
+  beforeEach(() => {
+    workoutsState.list = [];
+    workoutsState.loading = false;
+    workoutsState.error = null;
+    updateWorkoutMock.mockReset();
+  });
+
+  const renderNew = () =>
+    render(<WorkoutModal open={true} onOpenChange={vi.fn()} onSave={vi.fn()} />);
+
+  const upNext = () => within(screen.getByRole('region', { name: 'Up next' }));
+  /** History that makes Push A the next day, so its own last time can be looked up. */
+  const pushANext = (weights?: number[]) => [
+    w('Push A', new Date(2025, 11, 10), true, weights),
+    w('Legs B', new Date(2025, 11, 15), true),
+  ];
+
+  it('offers only the next day of the split, not the other five', () => {
+    workoutsState.list = [w('Legs B', new Date(2025, 11, 17), true)];
+    renderNew();
+
+    expect(upNext().getAllByRole('button')).toHaveLength(1);
+    expect(upNext().getByText('Push A')).toBeInTheDocument();
+    for (const other of ['Pull A', 'Legs A', 'Push B', 'Pull B', 'Legs B']) {
+      expect(screen.queryByText(other)).toBeNull();
+    }
+  });
+
+  it('does not mention rest days', () => {
+    workoutsState.list = [w('Pull A', new Date(2025, 11, 17), true)];
+    renderNew();
+
+    expect(upNext().getByText('Legs A')).toBeInTheDocument();
+    expect(screen.queryByText(/rest day/i)).toBeNull();
+  });
+
+  it('ignores an unticked workout when picking Up next', () => {
+    workoutsState.list = [
+      w('Pull A', new Date(2025, 11, 11), true),
+      w('Legs A', new Date(2025, 11, 12), false),
+    ];
+    renderNew();
+
+    expect(within(screen.getByRole('region', { name: 'Up next' })).getByText('Legs A')).toBeInTheDocument();
+  });
+
+  it('keeps the non-split starters behind Other routines', async () => {
+    const user = userEvent.setup();
+    renderNew();
+
+    const toggle = screen.getByRole('button', { name: 'Other routines' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Upper Body')).toBeNull();
+
+    await user.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Upper Body')).toBeInTheDocument();
+    expect(screen.queryByText('Pull A')).toBeNull();
+  });
+
+  it('fills weights from the last ticked workout with the same title', async () => {
+    const user = userEvent.setup();
+    workoutsState.list = [
+      ...pushANext([80, 80, 80]),
+      w('Upper Body', new Date(2025, 11, 16), true, [100, 100, 100]),
+    ];
+    renderNew();
+
+    await user.click(upNext().getByRole('button', { name: /^Push A/ }));
+
+    expect(screen.getAllByLabelText('Set 1 weight in kg')[0]).toHaveValue(80);
+    expect(screen.getByText(/Weights from your last ticked Push A, /)).toBeInTheDocument();
+  });
+
+  it('says so when the day has never been ticked', async () => {
+    const user = userEvent.setup();
+    renderNew();
+
+    await user.click(within(screen.getByRole('region', { name: 'Up next' })).getByRole('button'));
+
+    expect(screen.getByText('First time on this day, so no weights yet')).toBeInTheDocument();
+    expect(screen.getAllByLabelText('Set 1 weight in kg')[0]).toHaveValue(0);
+  });
+
+  it('shows Last ticked or Not done yet on the card', () => {
+    workoutsState.list = pushANext();
+    const { unmount } = renderNew();
+    expect(upNext().getByRole('button')).toHaveTextContent(/Last ticked/);
+    unmount();
+
+    workoutsState.list = [w('Push A', new Date(2025, 11, 10), true)];
+    renderNew();
+    expect(upNext().getByRole('button')).toHaveTextContent(/Pull A.*Not done yet/);
+  });
+
+  it('does not fill weights into a saved routine, and clears the note of an earlier starter', async () => {
+    const user = userEvent.setup();
+    vi.mocked(storage.get).mockReturnValueOnce([
+      {
+        title: 'Push A',
+        type: 'strength',
+        durationMinutes: 60,
+        completed: false,
+        exercises: [{ name: 'Bench Press', sets: 3, reps: 5 }],
+      },
+    ]);
+    workoutsState.list = pushANext([90, 90, 90]);
+    renderNew();
+
+    // Load the starter first, so a note is on screen.
+    await user.click(upNext().getByRole('button', { name: /^Push A/ }));
+    expect(screen.getByText(/Weights from your last ticked Push A, /)).toBeInTheDocument();
+
+    // Exact name: starter cards carry their description in their name, only the saved chip is just "Push A".
+    await user.click(screen.getByRole('button', { name: 'Push A' }));
+
+    expect(screen.getAllByLabelText('Set 1 weight in kg')[0]).toHaveValue(0);
+    expect(screen.queryByText(/Weights from your last ticked/)).toBeNull();
+  });
+
+  it.each([
+    ['loading', () => { workoutsState.loading = true; }],
+    ['failed', () => { workoutsState.error = new Error('boom'); }],
+  ])('makes no history claims while the history is %s', async (_name, setState) => {
+    const user = userEvent.setup();
+    workoutsState.list = pushANext([80, 80, 80]);
+    setState();
+    renderNew();
+
+    expect(screen.queryByText(/Last ticked/)).toBeNull();
+    expect(screen.queryByText(/Not done yet/)).toBeNull();
+
+    await user.click(upNext().getByRole('button', { name: /^Push A/ }));
+
+    expect(screen.queryByText(/Weights from your last ticked/)).toBeNull();
+    expect(screen.queryByText('First time on this day, so no weights yet')).toBeNull();
+  });
+
+  it.each([
+    ['loading', () => { workoutsState.loading = true; }],
+    ['failed', () => { workoutsState.error = new Error('boom'); }],
+  ])('offers no next day when there is no history to go by because it is %s', (_name, setState) => {
+    setState();
+    renderNew();
+
+    // Push A here would be a guess that switches under the user once the history arrives.
+    expect(screen.queryByText('Push A')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Other routines' })).toBeInTheDocument();
+  });
+
+  it('shows no weights note when nothing could be filled', async () => {
+    const user = userEvent.setup();
+    workoutsState.list = pushANext();
+    renderNew();
+
+    await user.click(upNext().getByRole('button', { name: /^Push A/ }));
+
+    expect(screen.queryByText(/Weights from your last ticked/)).toBeNull();
+    expect(screen.queryByText('First time on this day, so no weights yet')).toBeNull();
   });
 });
