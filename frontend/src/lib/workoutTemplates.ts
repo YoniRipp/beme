@@ -26,10 +26,10 @@ const ex = (name: string, sets: number, reps: number): Exercise => ({ name, sets
  * The default split: Push/Pull/Legs in two variants, modelled on Jeff Nippard's Ultimate
  * Push Pull Legs System.
  *
- *   Push A → Pull A → Legs A → rest → Push B → Pull B → Legs B → rest → rest
+ *   Push A → Pull A → Legs A → Push B → Pull B → Legs B → Push A …
  *
- * A nine-day cycle, so it does not line up with the calendar week. The rest days are carried
- * on the Legs cards' descriptions because the app has no schedule to put them in.
+ * "Add Workout" offers one day at a time, in this order (`features/body/rotation.ts`). Rest days
+ * are left out on purpose: the user takes them when it suits, and the next day waits.
  *
  * The A days follow the first-week Push #1 / Pull #1 / Legs #1 exercise order, mapped onto
  * the nearest catalog name where the program's exact variation is not in the catalog
@@ -38,7 +38,7 @@ const ex = (name: string, sets: number, reps: number): Exercise => ({ name, sets
  * around the program's second-half anchors (overhead press, pull-up, sumo deadlift). Sets
  * and reps are midpoints of the program's ranges; templates carry no weights.
  */
-const PPL_TEMPLATES: StarterTemplate[] = [
+export const PPL_TEMPLATES: readonly StarterTemplate[] = [
   {
     id: 'ppl-push-a',
     title: 'Push A',
@@ -72,7 +72,7 @@ const PPL_TEMPLATES: StarterTemplate[] = [
   {
     id: 'ppl-legs-a',
     title: 'Legs A',
-    description: 'Squat-led legs · then 1 rest day',
+    description: 'Squat-led quads, hamstrings, calves and abs',
     type: 'strength',
     durationMinutes: 70,
     exercises: [
@@ -117,7 +117,7 @@ const PPL_TEMPLATES: StarterTemplate[] = [
   {
     id: 'ppl-legs-b',
     title: 'Legs B',
-    description: 'Deadlift-led legs · then 2 rest days',
+    description: 'Deadlift-led quads, hamstrings, calves and abs',
     type: 'strength',
     durationMinutes: 70,
     exercises: [

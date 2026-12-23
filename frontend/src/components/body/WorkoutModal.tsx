@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { memo, useState, useEffect, useId, useRef, useMemo, useCallback } from 'react';
 import { useForm, Controller, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Workout, Exercise, WorkoutType, WORKOUT_TYPES } from '@/types/workout';
@@ -13,6 +13,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
@@ -30,7 +31,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import {
   Plus, Minus, Trash2, Copy, Save, X, Check, Dumbbell, Timer,
-  MoreVertical, ArrowUp, ArrowDown, Repeat, StickyNote, Settings2, Search,
+  MoreVertical, ArrowUp, ArrowDown, ChevronDown, Repeat, StickyNote, Settings2, Search,
 } from 'lucide-react';
 import { STORAGE_KEYS, storage } from '@/lib/storage';
 import { toLocalDateString, parseLocalDateString } from '@/lib/dateRanges';
@@ -43,12 +44,21 @@ import { ImagePlaceholder } from '@/components/shared/ImagePlaceholder';
 import { ImageLightbox } from '@/components/shared/ImageLightbox';
 import { SetRow, EditableSetValueInput } from './SetRow';
 import { ExercisePickerSheet } from './ExercisePickerSheet';
-import { STARTER_TEMPLATES, type StarterTemplate } from '@/lib/workoutTemplates';
+import { STARTER_TEMPLATES, PPL_TEMPLATES, type StarterTemplate } from '@/lib/workoutTemplates';
+import {
+  newestTickedByTitle,
+  normalizeTitle,
+  nextInRotation,
+  fillWeightsFromLast,
+} from '@/features/body/rotation';
 import { useRestTimer, DEFAULT_REST_SECONDS, type RestTimer as RestTimerState } from '@/hooks/useRestTimer';
 import { haptic } from '@/lib/haptics';
 import { LIMITS } from '@/lib/constants';
 
 export type WorkoutTemplate = Omit<Workout, 'id' | 'date'>;
+
+/** What the editor says about a loaded starter's weights. `null` means it has nothing true to say. */
+type WeightsNote = { kind: 'filled'; title: string; date: Date } | { kind: 'first' } | null;
 
 interface WorkoutModalProps {
   open: boolean;
@@ -95,6 +105,41 @@ function summarizeSets(ex: Exercise, unit: string): string {
 function fmtRest(s: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
+
+/** One built-in routine as a tappable card. `emphasized` marks the day that is up next. */
+const StarterCard = memo(function StarterCard({
+  template,
+  onSelect,
+  emphasized,
+  footnote,
+}: {
+  template: StarterTemplate;
+  onSelect: (t: StarterTemplate) => void;
+  emphasized?: boolean;
+  footnote?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(template)}
+      className={cn(
+        'w-full rounded-2xl border border-border bg-card p-3 text-left shadow-card transition-colors hover:border-primary/50 active:bg-muted',
+        emphasized && 'border-2 border-primary hover:border-primary',
+      )}
+    >
+      <p className={cn('font-extrabold leading-tight text-foreground', emphasized ? 'text-base' : 'text-[13px]')}>
+        {template.title}
+      </p>
+      <p className="mt-1 text-eyebrow leading-snug text-muted-foreground">{template.description}</p>
+      <p className="mt-1.5 text-caption font-bold uppercase tracking-wider text-primary">
+        {template.exercises.length} exercises · {template.durationMinutes} min
+      </p>
+      {footnote && <p className="mt-1 text-caption text-muted-foreground">{footnote}</p>}
+    </button>
+  );
+});
+
+const OTHER_STARTERS = STARTER_TEMPLATES.filter((t) => !PPL_TEMPLATES.includes(t));
 
 /**
  * Rest countdown. Presentational — the timer state lives in `useRestTimer` above it, so
@@ -717,8 +762,27 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
   const { settings } = useSettings();
   const unit = getWeightUnit(settings.units);
   const [templates, setTemplates] = useState<WorkoutTemplate[]>([]);
+  /** Where a starter's weights came from; shown above the exercises it describes. */
+  const [weightsNote, setWeightsNote] = useState<WeightsNote>(null);
+  const sectionId = useId();
   const { exercises: catalogExercises, getImageUrl } = useExercises();
-  const { workouts, updateWorkout } = useWorkouts();
+  const { workouts, workoutsLoading, workoutsError, updateWorkout } = useWorkouts();
+  // One pass over the history; every lookup below is O(1). While the history is loading or
+  // failed, the list is not the user's real history, so nothing may claim what it says.
+  const historyUnreliable = !!workoutsLoading || !!workoutsError;
+  const newestByTitle = useMemo(() => newestTickedByTitle(workouts), [workouts]);
+  // With no history to go by, any day would be a guess that switches once the history arrives.
+  const nextDay = useMemo(
+    () => (historyUnreliable && workouts.length === 0 ? null : nextInRotation(newestByTitle)),
+    [historyUnreliable, workouts.length, newestByTitle],
+  );
+  const nextDayLast = nextDay ? newestByTitle.get(normalizeTitle(nextDay.title)) : undefined;
+  const nextDayFootnote = historyUnreliable
+    ? undefined
+    : nextDayLast
+      ? `Last ticked ${formatDate(nextDayLast.date, settings.dateFormat)}`
+      : 'Not done yet';
+  const [showOtherStarters, setShowOtherStarters] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<{ src: string; alt: string } | null>(null);
   /** Index of the editor row whose exercise is being chosen from the catalog. */
   const [editorPicker, setEditorPicker] = useState<number | null>(null);
@@ -861,6 +925,7 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
     if (open) {
       const savedTemplates = storage.get<WorkoutTemplate[]>(STORAGE_KEYS.WORKOUT_TEMPLATES) || [];
       setTemplates(savedTemplates);
+      setShowOtherStarters(false);
     }
   }, [open]);
 
@@ -904,6 +969,7 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
       });
     } else {
       reset({ ...defaultValues, title: 'Workout', date: toLocalDateString(new Date()) });
+      setWeightsNote(null);
     }
     // Re-seed on open, on a different workout, and on entering the editor — the last of
     // these is what picks up sets logged in the view mode we just came from. Deliberately
@@ -923,7 +989,7 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
       repsPerSet: Array.from({ length: defaultExercise.sets }, () => defaultExercise.reps),
     });
 
-  const loadTemplate = (template: WorkoutTemplate) => {
+  const loadTemplate = useCallback((template: WorkoutTemplate) => {
     reset({
       title: template.title,
       type: template.type,
@@ -944,17 +1010,34 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
           })
         : [defaultExercise],
     });
-  };
+  }, [reset]);
 
   /** Built-in routines carry a description the saved-template shape has no room for. */
-  const loadStarterTemplate = (starter: StarterTemplate) =>
-    loadTemplate({
-      title: starter.title,
-      type: starter.type,
-      durationMinutes: starter.durationMinutes,
-      exercises: starter.exercises,
-      completed: false,
-    });
+  const loadStarterTemplate = useCallback(
+    (starter: StarterTemplate) => {
+      const last = newestByTitle.get(normalizeTitle(starter.title));
+      const exercises = fillWeightsFromLast(starter.exercises, last);
+      loadTemplate({
+        title: starter.title,
+        type: starter.type,
+        durationMinutes: starter.durationMinutes,
+        exercises,
+        completed: false,
+      });
+      // Only claim what happened: a note about history needs reliable history, and "from your
+      // last ticked" needs at least one exercise that actually received a weight.
+      if (historyUnreliable) {
+        setWeightsNote(null);
+      } else if (!last) {
+        setWeightsNote({ kind: 'first' });
+      } else if (exercises.some((e, idx) => e.weight !== starter.exercises[idx].weight)) {
+        setWeightsNote({ kind: 'filled', title: starter.title, date: last.date });
+      } else {
+        setWeightsNote(null);
+      }
+    },
+    [newestByTitle, historyUnreliable, loadTemplate],
+  );
 
   const saveAsTemplate = () => {
     const title = watchedTitle?.trim();
@@ -1072,24 +1155,46 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
             <form onSubmit={handleSubmit(onSubmit)}>
               <div className="space-y-4">
                 {!workout && (
-                  <div>
-                    <Label className="mb-2 block">Start from a routine</Label>
-                    <div className="-mx-1 grid grid-cols-2 gap-2 px-1 sm:grid-cols-3">
-                      {STARTER_TEMPLATES.map((t) => (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => loadStarterTemplate(t)}
-                          className="rounded-2xl border border-border bg-card p-3 text-left shadow-card transition-colors hover:border-primary/50 active:bg-muted"
-                        >
-                          <p className="text-[13px] font-extrabold leading-tight text-foreground">{t.title}</p>
-                          <p className="mt-1 text-eyebrow leading-snug text-muted-foreground">{t.description}</p>
-                          <p className="mt-1.5 text-caption font-bold uppercase tracking-wider text-primary">
-                            {t.exercises.length} exercises · {t.durationMinutes} min
-                          </p>
-                        </button>
-                      ))}
-                    </div>
+                  <div className="space-y-3">
+                    <section aria-labelledby={`${sectionId}-up-next`}>
+                      <Label id={`${sectionId}-up-next`} className="mb-2 block">Up next</Label>
+                      {nextDay ? (
+                        <StarterCard
+                          template={nextDay}
+                          onSelect={loadStarterTemplate}
+                          emphasized
+                          footnote={nextDayFootnote}
+                        />
+                      ) : workoutsLoading ? (
+                        <Skeleton className="h-24 w-full rounded-2xl" />
+                      ) : (
+                        <p className="text-sm text-muted-foreground">
+                          Could not load your workouts, so your next day is unknown.
+                        </p>
+                      )}
+                    </section>
+                    <section>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => setShowOtherStarters((o) => !o)}
+                        aria-expanded={showOtherStarters}
+                        className="min-h-11 w-full justify-between px-1"
+                      >
+                        Other routines
+                        <ChevronDown
+                          className={cn('h-4 w-4 transition-transform duration-200', showOtherStarters && 'rotate-180')}
+                          aria-hidden="true"
+                        />
+                      </Button>
+                      {showOtherStarters && (
+                        <div className="-mx-1 mt-1 grid grid-cols-2 gap-2 px-1 sm:grid-cols-3">
+                          {OTHER_STARTERS.map((t) => (
+                            <StarterCard key={t.id} template={t} onSelect={loadStarterTemplate} />
+                          ))}
+                        </div>
+                      )}
+                    </section>
                   </div>
                 )}
 
@@ -1103,7 +1208,10 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
                             type="button"
                             variant="outline"
                             size="sm"
-                            onClick={() => loadTemplate(t)}
+                            onClick={() => {
+                              setWeightsNote(null);
+                              loadTemplate(t);
+                            }}
                             className="text-xs"
                           >
                             <Copy className="w-3 h-3 mr-1" />
@@ -1127,6 +1235,14 @@ export function WorkoutModal({ open, onOpenChange, onSave, workout }: WorkoutMod
 
                 <div className="p-4 rounded-lg border bg-muted/30 space-y-4">
                   <h3 className="text-sm font-medium">Workout</h3>
+                  {!workout && weightsNote?.kind === 'filled' && (
+                    <p className="text-caption text-success">
+                      Weights from your last ticked {weightsNote.title}, {formatDate(weightsNote.date, settings.dateFormat)}
+                    </p>
+                  )}
+                  {!workout && weightsNote?.kind === 'first' && (
+                    <p className="text-caption text-muted-foreground">First time on this day, so no weights yet</p>
+                  )}
                   <div>
                     <Label htmlFor="title">Title</Label>
                     <Input
